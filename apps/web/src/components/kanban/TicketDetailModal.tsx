@@ -8,6 +8,7 @@ import {
   createComment,
   updateTicket,
   fetchAvailableUsers,
+  fetchProjectAssignableUsers,
   fetchTicketDependencies,
   createTicketDependency,
   deleteTicketDependency,
@@ -163,9 +164,9 @@ export function TicketDetailModal({ ticket, onClose }: TicketDetailModalProps) {
   });
 
   const { data: availableUsers = [] } = useQuery({
-    queryKey: ['availableUsers'],
-    queryFn: fetchAvailableUsers,
-    enabled: !!ticket,
+    queryKey: ['projectAssignableUsers', ticket?.projectId],
+    queryFn: () => (ticket?.projectId ? fetchProjectAssignableUsers(ticket.projectId) : Promise.resolve([])),
+    enabled: !!ticket?.projectId,
   });
 
   const assigneeMutation = useMutation({
@@ -1287,6 +1288,11 @@ export function TicketDetailModal({ ticket, onClose }: TicketDetailModalProps) {
                 }`}
               >
                 <option value="">Unassigned</option>
+                {ticket?.assignee && !availableUsers.some((u) => u.id === ticket.assignee?.id) && (
+                  <option key={ticket.assignee.id} value={ticket.assignee.id}>
+                    {ticket.assignee.fullName} ({ticket.assignee.email})
+                  </option>
+                )}
                 {availableUsers.map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.fullName} ({u.email})

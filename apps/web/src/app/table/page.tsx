@@ -8,8 +8,10 @@ import {
   updateTicket,
   bulkUpdateTickets,
   createTicket,
+  fetchProjectAssignableUsers,
   Ticket,
 } from '../../lib/api';
+import { exportTasksToXlsx } from '../../lib/exportTasksXlsx';
 import { useProject } from '../../context/ProjectContext';
 import { useModuleAccess } from '../../hooks/useModuleAccess';
 import { AccessDenied } from '../../components/auth/AccessDenied';
@@ -34,6 +36,7 @@ import {
   Sparkles,
   ChevronDown,
   FileSpreadsheet,
+  User,
 } from 'lucide-react';
 
 function TablePageInner() {
@@ -50,6 +53,8 @@ function TablePageInner() {
   const [searchQuery, setSearchQuery] = useState('');
   const [priorityFilter, setPriorityFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [userFilter, setUserFilter] = useState<string>('ALL');
+  const [sortBy, setSortBy] = useState<string>('DEFAULT');
 
   useEffect(() => {
     if (filterParam === 'at_risk') {
@@ -66,6 +71,22 @@ function TablePageInner() {
     queryFn: () => fetchTickets(activeProject?.key || 'CORE'),
     enabled: !!activeProject,
   });
+
+  // Fetch assignable project users
+  const { data: projectUsers = [] } = useQuery({
+    queryKey: ['projectAssignableUsers', activeProject?.id],
+    queryFn: () => (activeProject ? fetchProjectAssignableUsers(activeProject.id) : Promise.resolve([])),
+    enabled: !!activeProject?.id,
+  });
+
+  const availableAssignees = React.useMemo(() => {
+    const map = new Map<string, { id: string; fullName: string }>();
+    projectUsers.forEach((u) => map.set(u.id, { id: u.id, fullName: u.fullName }));
+    tickets.forEach((t) => {
+      if (t.assignee) map.set(t.assignee.id, { id: t.assignee.id, fullName: t.assignee.fullName });
+    });
+    return Array.from(map.values()).sort((a, b) => a.fullName.localeCompare(b.fullName));
+  }, [projectUsers, tickets]);
 
   // Inline Quick Update Mutation
   const inlineUpdateMutation = useMutation({
@@ -86,16 +107,54 @@ function TablePageInner() {
     },
   });
 
-  // Filtered tickets
-  const filteredTickets = tickets.filter((t) => {
-    const matchesSearch =
-      !searchQuery ||
-      t.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      t.ticketKey.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesPriority = !priorityFilter || priorityFilter === 'ALL' || t.priority === priorityFilter;
-    const matchesStatus = !statusFilter || statusFilter === 'ALL' || t.status === statusFilter;
-    return matchesSearch && matchesPriority && matchesStatus;
-  });
+  // Filtered & Sorted tickets
+  const q = searchQuery.toLowerCase().trim();
+  const filteredTickets = tickets
+    .filter((t) => {
+      const matchesSearch =
+        !q ||
+        t.title.toLowerCase().includes(q) ||
+        t.ticketKey.toLowerCase().includes(q) ||
+        (t.assignee?.fullName && t.assignee.fullName.toLowerCase().includes(q)) ||
+        (t.assignee?.email && t.assignee.email.toLowerCase().includes(q));
+      const matchesPriority = !priorityFilter || priorityFilter === 'ALL' || t.priority === priorityFilter;
+      const matchesStatus = !statusFilter || statusFilter === 'ALL' || t.status === statusFilter;
+      const matchesUser =
+        !userFilter || userFilter === 'ALL'
+          ? true
+          : userFilter === 'UNASSIGNED'
+          ? !t.assigneeId
+          : t.assigneeId === userFilter;
+      return matchesSearch && matchesPriority && matchesStatus && matchesUser;
+    })
+    .sort((a, b) => {
+      const priorityRank: Record<string, number> = { URGENT: 4, HIGH: 3, MEDIUM: 2, LOW: 1 };
+      if (sortBy === 'ASSIGNEE_ASC') {
+        const nameA = a.assignee?.fullName || 'zzz';
+        const nameB = b.assignee?.fullName || 'zzz';
+        return nameA.localeCompare(nameB);
+      }
+      if (sortBy === 'ASSIGNEE_DESC') {
+        const nameA = a.assignee?.fullName || '';
+        const nameB = b.assignee?.fullName || '';
+        return nameB.localeCompare(nameA);
+      }
+      if (sortBy === 'PRIORITY') {
+        return (priorityRank[b.priority] || 0) - (priorityRank[a.priority] || 0);
+      }
+      if (sortBy === 'DUE_DATE') {
+        if (!a.dueDate) return 1;
+        if (!b.dueDate) return -1;
+        return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
+      }
+      if (sortBy === 'KEY') {
+        return a.ticketKey.localeCompare(b.ticketKey);
+      }
+      if (sortBy === 'STATUS') {
+        return a.status.localeCompare(b.status);
+      }
+      return 0;
+    });
 
   const allFilteredSelected =
     filteredTickets.length > 0 && filteredTickets.every((t) => selectedKeys.has(t.ticketKey));
@@ -119,10 +178,11 @@ function TablePageInner() {
   };
 
   const exportCSV = () => {
-    const headers = ['Key', 'Title', 'Type', 'Status', 'Priority', 'Story Points', 'Created At'];
+    const headers = ['Key', 'Title', 'Assignee', 'Type', 'Status', 'Priority', 'Story Points', 'Created At'];
     const rows = filteredTickets.map((t) => [
       t.ticketKey,
       `"${t.title.replace(/"/g, '""')}"`,
+      `"${t.assignee?.fullName || 'Unassigned'}"`,
       t.ticketType,
       t.status,
       t.priority,
@@ -138,6 +198,13 @@ function TablePageInner() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+  };
+
+  const exportXLSX = async () => {
+    const projectKey = activeProject?.key || 'CORE';
+    await exportTasksToXlsx(filteredTickets, {
+      filename: `${projectKey}-tasks-${new Date().toISOString().split('T')[0]}`,
+    });
   };
 
   if (!canAccess('table')) return <AccessDenied module="All Tasks Table" requiredRole="Team Lead or above" />;
@@ -161,11 +228,20 @@ function TablePageInner() {
 
           <div className="flex items-center gap-2 shrink-0">
             <button
+              onClick={exportXLSX}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600 text-xs font-semibold text-slate-700 dark:text-slate-300 shadow-2xs transition cursor-pointer"
+              title="Export tasks as XLSX matching bulk upload format"
+            >
+              <Download className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+              <span>Export XLSX</span>
+            </button>
+            <button
               onClick={exportCSV}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600 text-xs font-semibold text-slate-700 dark:text-slate-300 shadow-2xs transition cursor-pointer"
+              title="Export as CSV"
             >
               <Download className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
-              <span>Export</span>
+              <span>CSV</span>
             </button>
             {canImport && (
               <button
@@ -189,18 +265,59 @@ function TablePageInner() {
         {/* Search & Filter Bar */}
         <div className="pt-2">
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs">
-            <div className="relative flex-1 max-w-md">
+            <div className="relative flex-1 max-w-sm">
               <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
               <input
                 type="text"
-                placeholder="Filter tasks..."
+                placeholder="Search by key, title, or assignee..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:bg-white dark:focus:bg-slate-900 transition"
               />
             </div>
 
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
+            <div className="flex flex-wrap items-center gap-2.5 overflow-x-auto pb-1 sm:pb-0">
+              {/* Assignee Filter */}
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-medium text-slate-400 flex items-center gap-1">
+                  <User className="h-3 w-3" /> Assignee:
+                </span>
+                <select
+                  value={userFilter}
+                  onChange={(e) => setUserFilter(e.target.value)}
+                  className="px-2 py-1 rounded-md text-[11px] font-medium border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 focus:outline-none focus:border-blue-600 cursor-pointer"
+                >
+                  <option value="ALL">All Assignees</option>
+                  <option value="UNASSIGNED">Unassigned</option>
+                  {availableAssignees.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.fullName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Sort Selector */}
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-medium text-slate-400 flex items-center gap-1">
+                  <ArrowUpDown className="h-3 w-3" /> Sort:
+                </span>
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value)}
+                  className="px-2 py-1 rounded-md text-[11px] font-medium border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 focus:outline-none focus:border-blue-600 cursor-pointer"
+                >
+                  <option value="DEFAULT">Default</option>
+                  <option value="ASSIGNEE_ASC">Assignee (A → Z)</option>
+                  <option value="ASSIGNEE_DESC">Assignee (Z → A)</option>
+                  <option value="KEY">Key</option>
+                  <option value="PRIORITY">Priority</option>
+                  <option value="STATUS">Status</option>
+                  <option value="DUE_DATE">Due Date</option>
+                </select>
+              </div>
+
+              {/* Priority Filter */}
               <div className="flex items-center gap-1.5">
                 <span className="text-[11px] font-medium text-slate-400 flex items-center gap-1 mr-1">
                   <Filter className="h-3 w-3" /> Priority:
@@ -334,7 +451,17 @@ function TablePageInner() {
                   </button>
                 </th>
                 <th className="p-3 font-semibold w-24">Key</th>
-                <th className="p-3 font-semibold min-w-[240px]">Summary</th>
+                <th className="p-3 font-semibold min-w-[200px]">Summary</th>
+                <th
+                  className="p-3 font-semibold w-36 cursor-pointer hover:text-blue-600 select-none"
+                  onClick={() => setSortBy(sortBy === 'ASSIGNEE_ASC' ? 'ASSIGNEE_DESC' : 'ASSIGNEE_ASC')}
+                  title="Click to sort by assignee"
+                >
+                  <div className="flex items-center gap-1">
+                    <span>Assignee</span>
+                    <ArrowUpDown className="h-3 w-3 text-slate-400" />
+                  </div>
+                </th>
                 <th className="p-3 font-semibold w-32">Status</th>
                 <th className="p-3 font-semibold w-28">Priority</th>
                 <th className="p-3 font-semibold w-20">Points</th>
@@ -348,7 +475,7 @@ function TablePageInner() {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
               {filteredTickets.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="p-12 text-center text-xs text-slate-400">
+                  <td colSpan={10} className="p-12 text-center text-xs text-slate-400">
                     No tickets match the query.
                   </td>
                 </tr>
@@ -389,6 +516,20 @@ function TablePageInner() {
                       {/* Title */}
                       <td className="p-3 font-medium text-slate-900 dark:text-slate-100">
                         {ticket.title}
+                      </td>
+
+                      {/* Assignee */}
+                      <td className="p-3 text-xs text-slate-700 dark:text-slate-300">
+                        {ticket.assignee ? (
+                          <div className="flex items-center gap-1.5" title={`${ticket.assignee.fullName} (${ticket.assignee.email})`}>
+                            <div className="w-5 h-5 rounded-full bg-blue-100 dark:bg-blue-900 text-blue-600 dark:text-blue-300 flex items-center justify-center text-[10px] font-bold shrink-0">
+                              {ticket.assignee.fullName.charAt(0).toUpperCase()}
+                            </div>
+                            <span className="truncate max-w-[110px] font-medium">{ticket.assignee.fullName}</span>
+                          </div>
+                        ) : (
+                          <span className="text-slate-400 dark:text-slate-500 text-[11px] italic">Unassigned</span>
+                        )}
                       </td>
 
                       {/* Status with Inline Quick-Select */}

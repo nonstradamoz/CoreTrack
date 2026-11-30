@@ -572,6 +572,182 @@ export const projectRoutes: FastifyPluginAsync = async (fastify) => {
     }
   );
 
+  // 3d. Get Assignable Users for a Project (User-based or Team-based members)
+  app.get(
+    '/:key/assignable-users',
+    {
+      schema: {
+        description: 'Get all users assignable to tasks in this project (PM, Reviewer, members, and team members)',
+        tags: ['Projects'],
+        params: z.object({
+          key: z.string(),
+        }),
+      },
+    },
+    async (request, reply) => {
+      const { key } = request.params;
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key);
+      const project = await db.query.projects.findFirst({
+        where: isUuid ? or(eq(projects.key, key), eq(projects.id, key)) : eq(projects.key, key),
+        with: {
+          projectManager: {
+            columns: {
+              id: true,
+              fullName: true,
+              email: true,
+              avatarUrl: true,
+              designation: true,
+              userType: true,
+            },
+          },
+          reviewer: {
+            columns: {
+              id: true,
+              fullName: true,
+              email: true,
+              avatarUrl: true,
+              designation: true,
+              userType: true,
+            },
+          },
+          primaryTeam: {
+            with: {
+              lead: {
+                columns: {
+                  id: true,
+                  fullName: true,
+                  email: true,
+                  avatarUrl: true,
+                  designation: true,
+                  userType: true,
+                },
+              },
+              members: {
+                with: {
+                  user: {
+                    columns: {
+                      id: true,
+                      fullName: true,
+                      email: true,
+                      avatarUrl: true,
+                      designation: true,
+                      userType: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+          assignedTeams: {
+            with: {
+              team: {
+                with: {
+                  lead: {
+                    columns: {
+                      id: true,
+                      fullName: true,
+                      email: true,
+                      avatarUrl: true,
+                      designation: true,
+                      userType: true,
+                    },
+                  },
+                  members: {
+                    with: {
+                      user: {
+                        columns: {
+                          id: true,
+                          fullName: true,
+                          email: true,
+                          avatarUrl: true,
+                          designation: true,
+                          userType: true,
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          members: {
+            with: {
+              user: {
+                columns: {
+                  id: true,
+                  fullName: true,
+                  email: true,
+                  avatarUrl: true,
+                  designation: true,
+                  userType: true,
+                },
+              },
+            },
+          },
+        },
+      });
+
+      if (!project) {
+        return reply.status(404).send({ error: 'Project not found' });
+      }
+
+      const userMap = new Map<
+        string,
+        {
+          id: string;
+          fullName: string;
+          email: string;
+          avatarUrl: string | null;
+          designation: string | null;
+          userType: string;
+        }
+      >();
+
+      const addUser = (u: any) => {
+        if (u && u.id && !userMap.has(u.id)) {
+          userMap.set(u.id, {
+            id: u.id,
+            fullName: u.fullName,
+            email: u.email,
+            avatarUrl: u.avatarUrl ?? null,
+            designation: u.designation ?? null,
+            userType: u.userType ?? 'INTERNAL_EMPLOYEE',
+          });
+        }
+      };
+
+      if (project.projectManager) addUser(project.projectManager);
+      if (project.reviewer) addUser(project.reviewer);
+      if (project.primaryTeam?.lead) addUser(project.primaryTeam.lead);
+      if (project.primaryTeam?.members) {
+        for (const m of project.primaryTeam.members) {
+          if (m.user) addUser(m.user);
+        }
+      }
+      if (project.assignedTeams) {
+        for (const at of project.assignedTeams) {
+          if (at.team?.lead) addUser(at.team.lead);
+          if (at.team?.members) {
+            for (const m of at.team.members) {
+              if (m.user) addUser(m.user);
+            }
+          }
+        }
+      }
+      if (project.members) {
+        for (const m of project.members) {
+          if (m.user) addUser(m.user);
+        }
+      }
+
+      const assignableUsers = Array.from(userMap.values()).sort((a, b) =>
+        a.fullName.localeCompare(b.fullName)
+      );
+
+      return reply.send({ data: assignableUsers });
+    }
+  );
+
   // 4. Create Project
   app.post(
     '/',

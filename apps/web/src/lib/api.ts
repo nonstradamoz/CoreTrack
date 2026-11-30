@@ -608,6 +608,13 @@ export async function fetchAvailableUsers(): Promise<UserPersona[]> {
   return json.data;
 }
 
+export async function fetchProjectAssignableUsers(projectKey: string): Promise<UserPersona[]> {
+  const res = await fetch(`${API_URL}/api/v1/projects/${encodeURIComponent(projectKey)}/assignable-users`);
+  if (!res.ok) throw new Error('Failed to fetch project assignable users');
+  const json = await res.json();
+  return json.data;
+}
+
 export async function createUser(payload: CreateUserPayload): Promise<UserPersona> {
   const res = await fetch(`${API_URL}/api/v1/auth/users`, {
     method: 'POST',

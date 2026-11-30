@@ -13,6 +13,8 @@ interface KanbanBoardProps {
   project: Project;
   searchQuery?: string;
   priorityFilter?: string;
+  userFilter?: string;
+  sortBy?: string;
 }
 
 const COLUMNS: { id: Ticket['status']; title: string; countColor: string; matchStatuses: Ticket['status'][] }[] = [
@@ -60,7 +62,13 @@ const COLUMNS: { id: Ticket['status']; title: string; countColor: string; matchS
   },
 ];
 
-export function KanbanBoard({ project, searchQuery = '', priorityFilter = 'ALL' }: KanbanBoardProps) {
+export function KanbanBoard({
+  project,
+  searchQuery = '',
+  priorityFilter = 'ALL',
+  userFilter = 'ALL',
+  sortBy = 'DEFAULT',
+}: KanbanBoardProps) {
   const queryClient = useQueryClient();
   const searchParams = useSearchParams();
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
@@ -81,15 +89,27 @@ export function KanbanBoard({ project, searchQuery = '', priorityFilter = 'ALL' 
     }
   }, [searchParams, tickets]);
 
-  // Filter tickets by search and priority (Functional Requirement)
+  // Filter tickets by search, priority, and assignee (Functional Requirement)
+  const q = searchQuery.toLowerCase().trim();
   const filteredTickets = tickets.filter((t) => {
     const matchesSearch =
-      !searchQuery ||
-      t.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      t.ticketKey.toLowerCase().includes(searchQuery.toLowerCase());
+      !q ||
+      t.title.toLowerCase().includes(q) ||
+      t.ticketKey.toLowerCase().includes(q) ||
+      (t.assignee?.fullName && t.assignee.fullName.toLowerCase().includes(q)) ||
+      (t.assignee?.email && t.assignee.email.toLowerCase().includes(q));
+
     const matchesPriority =
       !priorityFilter || priorityFilter === 'ALL' || t.priority === priorityFilter;
-    return matchesSearch && matchesPriority;
+
+    const matchesUser =
+      !userFilter || userFilter === 'ALL'
+        ? true
+        : userFilter === 'UNASSIGNED'
+        ? !t.assigneeId
+        : t.assigneeId === userFilter;
+
+    return matchesSearch && matchesPriority && matchesUser;
   });
 
   // 2. Optimistic status mutation
@@ -146,6 +166,30 @@ export function KanbanBoard({ project, searchQuery = '', priorityFilter = 'ALL' 
       <div className="flex gap-4 overflow-x-auto pb-2 flex-1 items-start">
         {COLUMNS.map((col) => {
           const colTickets = filteredTickets.filter((t) => col.matchStatuses.includes(t.status));
+
+          // Sort tickets
+          const priorityRank: Record<string, number> = { URGENT: 4, HIGH: 3, MEDIUM: 2, LOW: 1 };
+          colTickets.sort((a, b) => {
+            if (sortBy === 'ASSIGNEE_ASC') {
+              const nameA = a.assignee?.fullName || 'zzz';
+              const nameB = b.assignee?.fullName || 'zzz';
+              return nameA.localeCompare(nameB);
+            }
+            if (sortBy === 'ASSIGNEE_DESC') {
+              const nameA = a.assignee?.fullName || '';
+              const nameB = b.assignee?.fullName || '';
+              return nameB.localeCompare(nameA);
+            }
+            if (sortBy === 'PRIORITY') {
+              return (priorityRank[b.priority] || 0) - (priorityRank[a.priority] || 0);
+            }
+            if (sortBy === 'DUE_DATE') {
+              if (!a.dueDate) return 1;
+              if (!b.dueDate) return -1;
+              return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
+            }
+            return 0;
+          });
 
           return (
             <div

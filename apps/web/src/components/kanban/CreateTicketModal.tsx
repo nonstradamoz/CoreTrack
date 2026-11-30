@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { X, Plus, AlertCircle, User, Calendar, Sparkles, Users, ShieldCheck } from 'lucide-react';
-import { Ticket, UserPersona, Team, fetchAvailableUsers, fetchTeams, fetchProjects, fetchCurrentUser } from '../../lib/api';
+import { Ticket, UserPersona, Team, fetchProjectAssignableUsers, fetchTeams, fetchProjects, fetchCurrentUser } from '../../lib/api';
 import { RichTextEditor } from '../ui/RichText';
 import { usePermissions } from '../../hooks/usePermissions';
 import { Permissions } from '../../lib/permissions';
@@ -55,9 +55,13 @@ export function CreateTicketModal({
   useEffect(() => {
     if (isOpen) {
       if (defaultTeamId) setTeamId(defaultTeamId);
-      fetchAvailableUsers()
-        .then((users) => setAvailableUsers(users))
-        .catch(() => setAvailableUsers([]));
+      if (projectId) {
+        fetchProjectAssignableUsers(projectId)
+          .then((users) => setAvailableUsers(users))
+          .catch(() => setAvailableUsers([]));
+      } else {
+        setAvailableUsers([]);
+      }
 
       Promise.all([fetchTeams(), fetchProjects(), fetchCurrentUser().catch(() => null)])
         .then(([allTeams, allProjects, currentUser]) => {

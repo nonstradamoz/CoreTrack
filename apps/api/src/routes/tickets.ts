@@ -150,6 +150,58 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
     }
   }
 
+  /**
+   * Helper: verify whether a user is assigned to a project (user-based or team-based)
+   */
+  async function isUserAssignedToProject(userId: string, projectId: string): Promise<boolean> {
+    const proj = await db.query.projects.findFirst({
+      where: eq(projects.id, projectId),
+      with: {
+        primaryTeam: {
+          with: {
+            members: true,
+          },
+        },
+        assignedTeams: {
+          with: {
+            team: {
+              with: {
+                members: true,
+              },
+            },
+          },
+        },
+        members: true,
+      },
+    });
+
+    if (!proj) return false;
+
+    // 1. User is Project Manager or Reviewer
+    if (proj.projectManagerId === userId || proj.reviewerId === userId) return true;
+
+    // 2. Direct project member
+    if (proj.members?.some((m) => m.userId === userId)) return true;
+
+    // 3. Primary team lead or member
+    if (proj.primaryTeam) {
+      if (proj.primaryTeam.leadId === userId) return true;
+      if (proj.primaryTeam.members?.some((m) => m.userId === userId)) return true;
+    }
+
+    // 4. Assigned teams lead or member
+    if (proj.assignedTeams) {
+      for (const at of proj.assignedTeams) {
+        if (at.team) {
+          if (at.team.leadId === userId) return true;
+          if (at.team.members?.some((m) => m.userId === userId)) return true;
+        }
+      }
+    }
+
+    return false;
+  }
+
   // 1. List Tickets
   app.get(
     '/',
@@ -322,6 +374,16 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
       const nextNum = projectRecord?.nextTicketNumber ?? 1;
       const projectKey = projectRecord?.key ?? 'TASK';
       const ticketKey = `${projectKey}-${nextNum}`;
+
+      // Validate assignee belongs to the project (user-based or team-based)
+      if (input.assigneeId) {
+        const isAssigned = await isUserAssignedToProject(input.assigneeId, input.projectId);
+        if (!isAssigned) {
+          return reply.status(400).send({
+            error: 'Assigned user is not assigned to this project or its teams.',
+          });
+        }
+      }
 
       // Calculate ITSM SLA countdown targets based on priority
       const { responseDueAt, resolutionDueAt } = calculateSLADueDates(
@@ -596,6 +658,16 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
             status: 403,
             error: 'REASSIGNMENT_PROHIBITED',
             message: 'Access Denied: Employees cannot reassign tasks to other members. Only higher authorities can assign tasks to others.',
+          });
+        }
+      }
+
+      // Validate assignee belongs to the project (user-based or team-based)
+      if (updates.assigneeId) {
+        const isAssigned = await isUserAssignedToProject(updates.assigneeId, existing.projectId);
+        if (!isAssigned) {
+          return reply.status(400).send({
+            error: 'Assigned user is not assigned to this project or its teams.',
           });
         }
       }
@@ -934,6 +1006,23 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
             error: 'REASSIGNMENT_PROHIBITED',
             message: 'Access Denied: Employees cannot reassign tasks to other members.',
           });
+        }
+      }
+
+      // Validate assignee belongs to projects of selected tickets
+      if (assigneeId) {
+        const targetTickets = await db.query.tickets.findMany({
+          where: inArray(tickets.ticketKey, ticketKeys),
+          columns: { projectId: true },
+        });
+        const projectIds = Array.from(new Set(targetTickets.map((t) => t.projectId)));
+        for (const pid of projectIds) {
+          const isAssigned = await isUserAssignedToProject(assigneeId, pid);
+          if (!isAssigned) {
+            return reply.status(400).send({
+              error: 'Assigned user is not assigned to the project or its teams for one or more selected tasks.',
+            });
+          }
         }
       }
 
