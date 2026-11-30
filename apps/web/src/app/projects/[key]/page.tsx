@@ -1796,26 +1796,27 @@ function AllocateMemberModal({
   onClose,
   projectKey,
   availableUsers,
-  roles,
   onSuccess,
 }: {
   isOpen: boolean;
   onClose: () => void;
   projectKey: string;
   availableUsers: any[];
-  roles: any[];
+  roles?: any[];
   onSuccess: () => void;
 }) {
   const [userId, setUserId] = useState(availableUsers[0]?.id || '');
-  const [roleId, setRoleId] = useState(roles[0]?.id || '');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const selectedUser = availableUsers.find((u) => u.id === (userId || availableUsers[0]?.id)) || availableUsers[0];
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!userId || !roleId) return;
+    const targetUserId = userId || availableUsers[0]?.id;
+    if (!targetUserId) return;
     setIsSubmitting(true);
     try {
-      await assignProjectMemberRole(projectKey, { userId, roleId });
+      await assignProjectMemberRole(projectKey, { userId: targetUserId });
       onSuccess();
     } finally {
       setIsSubmitting(false);
@@ -1826,13 +1827,16 @@ function AllocateMemberModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-md p-6 shadow-xl space-y-4">
         <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Allocate Member to Project</h3>
+        <p className="text-xs text-slate-400">
+          The member will be added using their already assigned organization role.
+        </p>
         <form onSubmit={handleSubmit} className="space-y-3">
           <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">User *</label>
+            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Select User *</label>
             <select
-              value={userId}
+              value={userId || availableUsers[0]?.id || ''}
               onChange={(e) => setUserId(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-xs text-slate-900 dark:text-slate-100"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-xs text-slate-900 dark:text-slate-100 cursor-pointer"
             >
               {availableUsers.map((u) => (
                 <option key={u.id} value={u.id}>
@@ -1842,33 +1846,28 @@ function AllocateMemberModal({
             </select>
           </div>
 
-          <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Project Role *</label>
-            <select
-              value={roleId}
-              onChange={(e) => setRoleId(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-xs text-slate-900 dark:text-slate-100"
-            >
-              {roles.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                </option>
-              ))}
-            </select>
+          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 flex items-center justify-between">
+            <div>
+              <span className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400">Assigned Role</span>
+              <span className="text-xs font-bold text-slate-900 dark:text-slate-100">{selectedUser?.roleName || 'Employee'}</span>
+            </div>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300">
+              Auto-Inherited
+            </span>
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-500"
+              className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
-              className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs"
+              disabled={isSubmitting || !availableUsers.length}
+              className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition cursor-pointer disabled:opacity-50"
             >
               {isSubmitting ? 'Allocating...' : 'Allocate Member'}
             </button>

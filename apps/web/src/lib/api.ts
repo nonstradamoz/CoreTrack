@@ -1562,7 +1562,7 @@ export async function fetchProjectMembers(projectKey: string): Promise<ProjectMe
 
 export async function assignProjectMemberRole(
   projectKey: string,
-  data: { userId: string; roleId: string }
+  data: { userId: string; roleId?: string }
 ): Promise<any> {
   const res = await fetch(`${API_URL}/api/v1/projects/${encodeURIComponent(projectKey)}/members`, {
     method: 'POST',

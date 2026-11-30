@@ -718,7 +718,6 @@ function ManageTeamMembersModal({
   onSuccess: () => void;
 }) {
   const [selectedUserId, setSelectedUserId] = useState(availableUsers[0]?.id || '');
-  const [selectedRole, setSelectedRole] = useState<'MEMBER' | 'LEAD'>('MEMBER');
   const [isAdding, setIsAdding] = useState(false);
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
@@ -741,7 +740,6 @@ function ManageTeamMembersModal({
     try {
       await addTeamMember(team.id, {
         userId: targetUserId,
-        role: selectedRole,
       });
       onSuccess();
     } catch (err: any) {
@@ -783,43 +781,19 @@ function ManageTeamMembersModal({
               onChange={(e) => setSelectedUserId(e.target.value)}
               className="flex-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-slate-100"
             >
-              {(selectedRole === 'LEAD'
-                ? availableUsers.filter(
-                    (u) => u.roleTier === 2 || (u.roleName || '').toLowerCase().includes('team lead')
-                  )
-                : availableUsers
-              ).map((u) => (
+              {availableUsers.map((u) => (
                 <option key={u.id} value={u.id}>
-                  {u.fullName} ({u.email})
+                  {u.fullName} ({u.roleName || 'Employee'})
                 </option>
               ))}
             </select>
 
-            <select
-              value={selectedRole}
-              onChange={(e) => {
-                const nextRole = e.target.value as 'MEMBER' | 'LEAD';
-                setSelectedRole(nextRole);
-                const pool =
-                  nextRole === 'LEAD'
-                    ? availableUsers.filter(
-                        (u) => u.roleTier === 2 || (u.roleName || '').toLowerCase().includes('team lead')
-                      )
-                    : availableUsers;
-                setSelectedUserId(pool[0]?.id || '');
-              }}
-              className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-slate-100 font-semibold"
-            >
-              <option value="MEMBER">Member</option>
-              <option value="LEAD">Team Lead</option>
-            </select>
-
             <button
               type="submit"
-              disabled={isAdding}
-              className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-2xs shrink-0 cursor-pointer"
+              disabled={isAdding || availableUsers.length === 0}
+              className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-2xs shrink-0 cursor-pointer disabled:opacity-50"
             >
-              {isAdding ? 'Adding...' : 'Add'}
+              {isAdding ? 'Adding...' : 'Add Member'}
             </button>
           </form>
         )}
@@ -855,47 +829,15 @@ function ManageTeamMembersModal({
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
-                  {canManage ? (
-                    <select
-                      value={m.role}
-                      disabled={isBusy}
-                      onChange={async (e) => {
-                        const nextRole = e.target.value as 'MEMBER' | 'LEAD';
-                        if (nextRole === m.role) return;
-                        setErrorMsg('');
-                        setUpdatingUserId(m.userId);
-                        try {
-                          await updateTeamMemberRole(team.id, m.userId, nextRole);
-                          onSuccess();
-                        } catch (err: unknown) {
-                          setErrorMsg(
-                            err instanceof Error ? err.message : 'Failed to update member role'
-                          );
-                        } finally {
-                          setUpdatingUserId(null);
-                        }
-                      }}
-                      className={`px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer disabled:opacity-50 ${
-                        m.role === 'LEAD'
-                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                          : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                      }`}
-                      title="Change member role in team"
-                    >
-                      <option value="MEMBER">MEMBER</option>
-                      <option value="LEAD">LEAD</option>
-                    </select>
-                  ) : (
-                    <span
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                        m.role === 'LEAD'
-                          ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400'
-                          : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
-                      }`}
-                    >
-                      {m.role}
-                    </span>
-                  )}
+                  <span
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                      m.role === 'LEAD'
+                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400'
+                        : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                    }`}
+                  >
+                    {m.role === 'LEAD' ? 'Team Lead' : 'Member'}
+                  </span>
 
                   {canManage && (
                     <button

@@ -327,7 +327,7 @@ export const roleRoutes: FastifyPluginAsync = async (fastify) => {
         }),
         body: z.object({
           userId: z.string().uuid(),
-          roleId: z.string().uuid(),
+          roleId: z.string().uuid().optional(),
         }),
       },
     },
@@ -354,10 +354,29 @@ export const roleRoutes: FastifyPluginAsync = async (fastify) => {
       });
       if (!project) return reply.status(404).send({ error: 'Project not found' });
 
-      const targetRole = await db.query.roles.findFirst({
-        where: eq(roles.id, roleId),
-      });
-      if (!targetRole) return reply.status(404).send({ error: 'Role not found' });
+      let resolvedRoleId = roleId;
+      let targetRole = undefined;
+
+      if (!resolvedRoleId) {
+        // Automatically determine role from user's already assigned organization role
+        const targetUserTier = await getUserRoleTier(userId);
+        targetRole =
+          (await db.query.roles.findFirst({
+            where: eq(roles.name, targetUserTier.roleName),
+          })) ||
+          (await db.query.roles.findFirst({
+            where: eq(roles.name, 'Employee'),
+          })) ||
+          (await db.query.roles.findFirst());
+
+        if (!targetRole) return reply.status(404).send({ error: 'No matching role found in system' });
+        resolvedRoleId = targetRole.id;
+      } else {
+        targetRole = await db.query.roles.findFirst({
+          where: eq(roles.id, resolvedRoleId),
+        });
+        if (!targetRole) return reply.status(404).send({ error: 'Role not found' });
+      }
 
       // Upsert membership
       const [assigned] = await db
@@ -365,13 +384,13 @@ export const roleRoutes: FastifyPluginAsync = async (fastify) => {
         .values({
           projectId: project.id,
           userId,
-          roleId,
+          roleId: resolvedRoleId,
           updatedAt: new Date(),
         })
         .onConflictDoUpdate({
           target: [projectMembers.projectId, projectMembers.userId],
           set: {
-            roleId,
+            roleId: resolvedRoleId,
             updatedAt: new Date(),
           },
         })
@@ -393,7 +412,7 @@ export const roleRoutes: FastifyPluginAsync = async (fastify) => {
                 description: project.description,
                 deadline: project.deadline,
               },
-              roleName: targetRole.name,
+              roleName: targetRole?.name || 'Member',
               assignedByName: callerUser?.fullName || 'Administrator',
             }).catch((err) => console.warn('[Email] Project allocation notification error:', err));
           }

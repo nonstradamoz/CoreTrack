@@ -95,7 +95,7 @@ export default function RolesSettingsPage() {
 
   // Mutations
   const assignMemberMutation = useMutation({
-    mutationFn: (data: { userId: string; roleId: string }) =>
+    mutationFn: (data: { userId: string; roleId?: string }) =>
       assignProjectMemberRole(projectKey, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['projectMembers', projectKey] });
@@ -567,10 +567,9 @@ export default function RolesSettingsPage() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (!newMemberUserId || !newMemberRoleId) return;
+                if (!newMemberUserId) return;
                 assignMemberMutation.mutate({
                   userId: newMemberUserId,
-                  roleId: newMemberRoleId,
                 });
               }}
               className="space-y-4"
@@ -594,24 +593,21 @@ export default function RolesSettingsPage() {
                 </select>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Assign Initial Role
-                </label>
-                <select
-                  required
-                  value={newMemberRoleId}
-                  onChange={(e) => setNewMemberRoleId(e.target.value)}
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 cursor-pointer"
-                >
-                  <option value="">-- Choose Role --</option>
-                  {roles.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {(() => {
+                const selectedUser = assignableUsers.find((u) => u.id === newMemberUserId);
+                if (!selectedUser) return null;
+                return (
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                    <div>
+                      <span className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400">Assigned Role</span>
+                      <span className="text-xs font-bold text-slate-900 dark:text-slate-100">{selectedUser.roleName || 'Employee'}</span>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300">
+                      Auto-Inherited
+                    </span>
+                  </div>
+                );
+              })()}
 
               <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2">
                 <button

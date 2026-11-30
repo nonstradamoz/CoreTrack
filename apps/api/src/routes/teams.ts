@@ -379,7 +379,7 @@ export const teamRoutes: FastifyPluginAsync = async (fastify) => {
         }),
         body: z.object({
           userId: z.string().uuid(),
-          role: z.enum(['LEAD', 'MEMBER']).default('MEMBER'),
+          role: z.enum(['LEAD', 'MEMBER']).optional(),
         }),
       },
     },
@@ -387,7 +387,10 @@ export const teamRoutes: FastifyPluginAsync = async (fastify) => {
       const { id } = request.params;
       const { userId, role } = request.body;
 
-      if (role === 'LEAD' && !(await isUserTeamLead(userId))) {
+      // Automatically determine role based on the user's already assigned organization role
+      let resolvedRole: 'LEAD' | 'MEMBER' = role || ((await isUserTeamLead(userId)) ? 'LEAD' : 'MEMBER');
+
+      if (resolvedRole === 'LEAD' && !(await isUserTeamLead(userId))) {
         return reply.status(400).send({
           error: 'Only users with the Team Lead role can be assigned the LEAD role in a team.',
         });
@@ -398,7 +401,7 @@ export const teamRoutes: FastifyPluginAsync = async (fastify) => {
         .values({
           teamId: id,
           userId,
-          role,
+          role: resolvedRole,
         })
         .onConflictDoNothing()
         .returning();
