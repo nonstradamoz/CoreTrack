@@ -292,7 +292,7 @@ export default function ProjectDetailPage() {
             </div>
 
             {/* Quick Milestone & Task Completion Stats */}
-            <div className="flex items-center gap-4 bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shrink-0">
+            <div className="flex items-center justify-between sm:justify-start gap-3 sm:gap-4 bg-slate-50 dark:bg-slate-800/60 p-3 sm:p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 w-full md:w-auto shrink-0">
               <div className="text-center px-2">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Completion</div>
                 <div className="text-xl font-black text-blue-600 dark:text-blue-400">{progress}%</div>
@@ -315,7 +315,7 @@ export default function ProjectDetailPage() {
           </div>
 
           {/* Navigation Tabs */}
-          <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 overflow-x-auto pb-1">
             {(
               [
                 { id: 'OVERVIEW', label: 'Personnel & Team', icon: Users },
@@ -330,7 +330,7 @@ export default function ProjectDetailPage() {
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
                     activeTab === tab.id
                       ? 'bg-blue-600 text-white shadow-2xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'

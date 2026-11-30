@@ -316,16 +316,17 @@ export default function TimelinePage() {
       )}
 
       {/* Gantt Matrix Container */}
-      <div className="flex-1 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs overflow-hidden flex flex-col">
-        {/* Timeline Header (Calendar Scale) */}
-        <div className="flex border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 sticky top-0 z-10 select-none">
-          {/* Left Fixed Column: Issue Summary */}
-          <div className="w-72 shrink-0 p-3 border-r border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300">
-            Task & Schedule
-          </div>
+      <div className="flex-1 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs overflow-x-auto flex flex-col">
+        <div className="min-w-[680px] flex-1 flex flex-col">
+          {/* Timeline Header (Calendar Scale) */}
+          <div className="flex border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 sticky top-0 z-10 select-none">
+            {/* Left Fixed Column: Issue Summary */}
+            <div className="w-56 sm:w-72 shrink-0 p-3 border-r border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Task & Schedule
+            </div>
 
-          {/* Right Days Grid */}
-          <div className="flex-1 flex overflow-x-auto">
+            {/* Right Days Grid */}
+            <div className="flex-1 flex">
             {timelineDays.map((day, idx) => {
               const isToday = day.toDateString() === today.toDateString();
               const isWeekend = day.getDay() === 0 || day.getDay() === 6;
@@ -384,7 +385,7 @@ export default function TimelinePage() {
                   className="flex items-center hover:bg-slate-50/80 dark:hover:bg-slate-800/40 cursor-pointer transition group"
                 >
                   {/* Left Column: Key & Title */}
-                  <div className="w-72 shrink-0 p-3 border-r border-slate-200 dark:border-slate-800 flex items-center justify-between min-w-0">
+                  <div className="w-56 sm:w-72 shrink-0 p-3 border-r border-slate-200 dark:border-slate-800 flex items-center justify-between min-w-0">
                     <div className="min-w-0 flex-1 pr-2">
                       <div className="flex items-center gap-1.5">
                         <span className="font-mono text-xs font-semibold text-slate-500 dark:text-slate-400">
@@ -454,15 +455,29 @@ export default function TimelinePage() {
                   key={dep.id}
                   className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px]"
                 >
-                  <span className="font-mono font-semibold text-slate-700 dark:text-slate-300">
+                  <a
+                    href={`/?ticket=${dep.sourceKey}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-mono font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                    title={`Open ${dep.sourceKey} in new tab`}
+                  >
                     {dep.sourceKey}
-                  </span>
+                  </a>
                   <span className="text-[10px] uppercase font-bold text-blue-600 dark:text-blue-400">
                     {dep.dependencyType}
                   </span>
-                  <span className="font-mono font-semibold text-slate-700 dark:text-slate-300">
-                    {dep.targetKey}
-                  </span>
+                  {dep.targetKey && (
+                    <a
+                      href={`/?ticket=${dep.targetKey}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-mono font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                      title={`Open ${dep.targetKey} in new tab`}
+                    >
+                      {dep.targetKey}
+                    </a>
+                  )}
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
@@ -474,7 +489,7 @@ export default function TimelinePage() {
                       }
                     }}
                     title="Unlink"
-                    className="ml-1 text-slate-400 hover:text-rose-600"
+                    className="ml-1 text-slate-400 hover:text-rose-600 cursor-pointer"
                   >
                     <X className="h-3 w-3" />
                   </button>
@@ -484,6 +499,7 @@ export default function TimelinePage() {
           </div>
         </div>
       </div>
+    </div>
 
       {/* Link Dependency Modal with Cycle Detection */}
       {isDependencyModalOpen && (

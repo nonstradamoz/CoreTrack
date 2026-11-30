@@ -1111,6 +1111,22 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
         return reply.status(404).send({ error: 'Source ticket not found' });
       }
 
+      const user = await getCurrentUser(request);
+      const projectKey = ticketKey.split('-')[0];
+      const callerTierInfo = user
+        ? await getUserRoleTier(user.id, projectKey)
+        : { tier: 5, roleName: 'Super Admin' };
+
+      if (user && callerTierInfo.tier < 2) {
+        const isAssigned = sourceTicket.assigneeId === user.id;
+        const isReporter = !sourceTicket.assigneeId && sourceTicket.reporterId === user.id;
+        if (!isAssigned && !isReporter) {
+          return reply.status(403).send({
+            error: 'Access Denied: Only the assigned person, reporter, or higher authorities can link dependencies on this task.',
+          });
+        }
+      }
+
       // Case 1: External Text Blocker / Dependency
       if (externalText && externalText.trim()) {
         const [dep] = await db
@@ -1123,7 +1139,6 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
           })
           .returning();
 
-        const projectKey = ticketKey.split('-')[0];
         broadcastToProject(projectKey, {
           type: 'DEPENDENCY_ADDED',
           payload: {
@@ -1179,7 +1194,6 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
         })
         .returning();
 
-      const projectKey = ticketKey.split('-')[0];
       broadcastToProject(projectKey, {
         type: 'DEPENDENCY_ADDED',
         payload: {
@@ -1343,6 +1357,28 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
     async (request, reply) => {
       const { ticketKey, dependencyId } = request.params;
 
+      const ticket = await db.query.tickets.findFirst({
+        where: eq(tickets.ticketKey, ticketKey),
+      });
+
+      if (ticket) {
+        const user = await getCurrentUser(request);
+        const projectKey = ticketKey.split('-')[0];
+        const callerTierInfo = user
+          ? await getUserRoleTier(user.id, projectKey)
+          : { tier: 5, roleName: 'Super Admin' };
+
+        if (user && callerTierInfo.tier < 2) {
+          const isAssigned = ticket.assigneeId === user.id;
+          const isReporter = !ticket.assigneeId && ticket.reporterId === user.id;
+          if (!isAssigned && !isReporter) {
+            return reply.status(403).send({
+              error: 'Access Denied: Only the assigned person, reporter, or higher authorities can remove dependencies from this task.',
+            });
+          }
+        }
+      }
+
       await db.delete(ticketDependencies).where(eq(ticketDependencies.id, dependencyId));
 
       const projectKey = ticketKey.split('-')[0];
@@ -1505,7 +1541,23 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
         return reply.status(404).send({ error: 'Ticket not found' });
       }
 
-      const defaultUser = await db.query.users.findFirst();
+      const user = await getCurrentUser(request);
+      const projectKey = ticketKey.split('-')[0];
+      const callerTierInfo = user
+        ? await getUserRoleTier(user.id, projectKey)
+        : { tier: 5, roleName: 'Super Admin' };
+
+      if (user && callerTierInfo.tier < 2) {
+        const isAssigned = ticket.assigneeId === user.id;
+        const isReporter = !ticket.assigneeId && ticket.reporterId === user.id;
+        if (!isAssigned && !isReporter) {
+          return reply.status(403).send({
+            error: 'Access Denied: Only the assigned person, reporter, or higher authorities can attach materials to this task.',
+          });
+        }
+      }
+
+      const defaultUser = user || (await db.query.users.findFirst());
       const uploaderId = defaultUser?.id || '00000000-0000-0000-0000-000000000001';
 
       const s3Key = `attachments/${ticket.id}/${Date.now()}-${fileName.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
@@ -1534,7 +1586,6 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
         downloadUrl = `https://s3.amazonaws.com/coretrack-attachments/${s3Key}`;
       }
 
-      const projectKey = ticketKey.split('-')[0];
       broadcastToProject(projectKey, {
         type: 'ATTACHMENT_UPLOADED',
         payload: { ...attachment, downloadUrl },
@@ -1628,6 +1679,29 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
       });
 
       if (attachment) {
+        const ticket = await db.query.tickets.findFirst({
+          where: eq(tickets.id, attachment.ticketId),
+        });
+
+        if (ticket) {
+          const user = await getCurrentUser(request);
+          const projectKey = ticket.ticketKey.split('-')[0];
+          const callerTierInfo = user
+            ? await getUserRoleTier(user.id, projectKey)
+            : { tier: 5, roleName: 'Super Admin' };
+
+          if (user && callerTierInfo.tier < 2) {
+            const isAssigned = ticket.assigneeId === user.id;
+            const isReporter = !ticket.assigneeId && ticket.reporterId === user.id;
+            const isUploader = attachment.uploaderId === user.id;
+            if (!isAssigned && !isReporter && !isUploader) {
+              return reply.status(403).send({
+                error: 'Access Denied: Only the assigned person, reporter, uploader, or higher authorities can remove materials from this task.',
+              });
+            }
+          }
+        }
+
         try {
           await deleteS3Object(attachment.s3Key);
         } catch {

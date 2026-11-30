@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Ticket,
@@ -79,6 +79,15 @@ export function TicketDetailModal({ ticket, onClose }: TicketDetailModalProps) {
   const [isDeleting, setIsDeleting] = useState(false);
   const [isEditingDesc, setIsEditingDesc] = useState(false);
   const [descDraft, setDescDraft] = useState(ticket?.description || '');
+
+  useEffect(() => {
+    if (ticket) {
+      setDescDraft(ticket.description || '');
+      setIsEditingDesc(false);
+      setConflictError(null);
+      setDeleteError(null);
+    }
+  }, [ticket?.id]);
 
   // Assignment & Task Editing Guard:
   // Regular employees (Tier 1) can only edit, change status, priority, or deadline on tasks assigned to themselves.
@@ -516,14 +525,16 @@ export function TicketDetailModal({ ticket, onClose }: TicketDetailModalProps) {
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setIsRequestingApproval(!isRequestingApproval)}
-                    className="flex items-center gap-1 text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>{isRequestingApproval ? 'Cancel' : 'Add Stage'}</span>
-                  </button>
+                  {(canEditTask || canApprove) && (
+                    <button
+                      type="button"
+                      onClick={() => setIsRequestingApproval(!isRequestingApproval)}
+                      className="flex items-center gap-1 text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>{isRequestingApproval ? 'Cancel' : 'Add Stage'}</span>
+                    </button>
+                  )}
                 </div>
 
                 {/* Inline Request New Approval Tier Form */}
@@ -720,14 +731,16 @@ export function TicketDetailModal({ ticket, onClose }: TicketDetailModalProps) {
                   <Link2 className="h-4 w-4 text-blue-600" />
                   Task Dependencies ({depsData.outward.length + depsData.inward.length})
                 </h3>
-                <button
-                  type="button"
-                  onClick={() => setIsLinking(!isLinking)}
-                  className="flex items-center gap-1 text-xs text-blue-600 dark:text-blue-400 font-semibold hover:underline"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>{isLinking ? 'Cancel' : 'Add Dependency'}</span>
-                </button>
+                {canEditTask && (
+                  <button
+                    type="button"
+                    onClick={() => setIsLinking(!isLinking)}
+                    className="flex items-center gap-1 text-xs text-blue-600 dark:text-blue-400 font-semibold hover:underline cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>{isLinking ? 'Cancel' : 'Add Dependency'}</span>
+                  </button>
+                )}
               </div>
 
               {depError && (
@@ -911,24 +924,37 @@ export function TicketDetailModal({ ticket, onClose }: TicketDetailModalProps) {
                               <span className="font-medium text-slate-800 dark:text-slate-200 truncate">{dep.externalText}</span>
                             </div>
                           ) : (
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">{dep.targetKey}</span>
-                              <span className="truncate text-slate-600 dark:text-slate-400">{dep.targetTitle}</span>
+                            <a
+                              href={`/?ticket=${dep.targetKey}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex items-center gap-2 min-w-0 group hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
+                              title={`Open ${dep.targetKey} in new window`}
+                            >
+                              <span className="font-mono font-semibold text-blue-600 dark:text-blue-400 group-hover:underline">
+                                {dep.targetKey}
+                              </span>
+                              <span className="truncate text-slate-600 dark:text-slate-400 group-hover:text-slate-900 dark:group-hover:text-slate-100">
+                                {dep.targetTitle}
+                              </span>
                               {dep.targetStatus && (
                                 <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
                                   {dep.targetStatus}
                                 </span>
                               )}
-                            </div>
+                              <ExternalLink className="h-3 w-3 text-slate-400 group-hover:text-blue-600 shrink-0" />
+                            </a>
                           )}
                         </div>
-                        <button
-                          onClick={() => removeDepMutation.mutate(dep.id)}
-                          className="text-slate-400 hover:text-rose-600 p-1"
-                          title="Remove dependency"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        {canEditTask && (
+                          <button
+                            onClick={() => removeDepMutation.mutate(dep.id)}
+                            className="text-slate-400 hover:text-rose-600 p-1 cursor-pointer"
+                            title="Remove dependency"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                       </div>
                     ))}
                     {depsData.inward.map((dep) => (
@@ -940,21 +966,36 @@ export function TicketDetailModal({ ticket, onClose }: TicketDetailModalProps) {
                           <span className="px-2 py-0.5 rounded text-[10px] uppercase font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-400">
                             is blocked by
                           </span>
-                          <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">{dep.sourceKey}</span>
-                          <span className="truncate text-slate-600 dark:text-slate-400">{dep.sourceTitle}</span>
-                          {dep.sourceStatus && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
-                              {dep.sourceStatus}
+                          <a
+                            href={`/?ticket=${dep.sourceKey}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex items-center gap-2 min-w-0 group hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
+                            title={`Open ${dep.sourceKey} in new window`}
+                          >
+                            <span className="font-mono font-semibold text-blue-600 dark:text-blue-400 group-hover:underline">
+                              {dep.sourceKey}
                             </span>
-                          )}
+                            <span className="truncate text-slate-600 dark:text-slate-400 group-hover:text-slate-900 dark:group-hover:text-slate-100">
+                              {dep.sourceTitle}
+                            </span>
+                            {dep.sourceStatus && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
+                                {dep.sourceStatus}
+                              </span>
+                            )}
+                            <ExternalLink className="h-3 w-3 text-slate-400 group-hover:text-blue-600 shrink-0" />
+                          </a>
                         </div>
-                        <button
-                          onClick={() => removeDepMutation.mutate(dep.id)}
-                          className="text-slate-400 hover:text-rose-600 p-1"
-                          title="Remove dependency"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        {canEditTask && (
+                          <button
+                            onClick={() => removeDepMutation.mutate(dep.id)}
+                            className="text-slate-400 hover:text-rose-600 p-1 cursor-pointer"
+                            title="Remove dependency"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                       </div>
                     ))}
                   </>
@@ -969,53 +1010,65 @@ export function TicketDetailModal({ ticket, onClose }: TicketDetailModalProps) {
                   <Paperclip className="h-4 w-4 text-slate-500" />
                   Attachments ({attachments.length})
                 </h3>
-                <label className="flex items-center gap-1 text-xs text-blue-600 dark:text-blue-400 font-semibold hover:underline cursor-pointer">
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>Attach File</span>
-                  <input
-                    type="file"
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) {
-                        uploadAttachmentMutation.mutate(file);
-                        e.target.value = '';
-                      }
-                    }}
-                  />
-                </label>
+                {canEditTask && (
+                  <label className="flex items-center gap-1 text-xs text-blue-600 dark:text-blue-400 font-semibold hover:underline cursor-pointer">
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Attach File</span>
+                    <input
+                      type="file"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          uploadAttachmentMutation.mutate(file);
+                          e.target.value = '';
+                        }
+                      }}
+                    />
+                  </label>
+                )}
               </div>
 
               {attachments.length === 0 ? (
                 <p className="text-xs text-slate-400 italic">No files attached to this task.</p>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {attachments.map((att) => (
-                    <div
-                      key={att.id}
-                      className="flex items-center justify-between p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 text-xs"
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <Paperclip className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                        <div className="min-w-0">
-                          <span className="block truncate font-medium text-slate-800 dark:text-slate-200">
-                            {att.fileName}
-                          </span>
-                          <span className="block text-[10px] text-slate-400">
-                            {(att.fileSize / 1024).toFixed(1)} KB
-                          </span>
-                        </div>
-                      </div>
-                      <a
-                        href={`http://localhost:9000/coretrack-attachments/${att.s3Key}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-blue-600 hover:text-blue-800 p-1"
+                  {attachments.map((att) => {
+                    const downloadHref = att.downloadUrl || att.uploadUrl || `https://s3.amazonaws.com/coretrack-attachments/${att.s3Key}`;
+                    return (
+                      <div
+                        key={att.id}
+                        className="flex items-center justify-between p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 text-xs"
                       >
-                        <Download className="h-3.5 w-3.5" />
-                      </a>
-                    </div>
-                  ))}
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Paperclip className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                          <div className="min-w-0">
+                            <a
+                              href={downloadHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="block truncate font-medium text-slate-800 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 hover:underline cursor-pointer"
+                              title={`Open ${att.fileName} in new tab`}
+                            >
+                              {att.fileName}
+                            </a>
+                            <span className="block text-[10px] text-slate-400">
+                              {(att.fileSize / 1024).toFixed(1)} KB
+                            </span>
+                          </div>
+                        </div>
+                        <a
+                          href={downloadHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-blue-600 hover:text-blue-800 dark:text-blue-400 p-1 cursor-pointer"
+                          title="Download file in new tab"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                        </a>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>

@@ -110,8 +110,13 @@ export function CommandPalette({
                 {tickets.map((ticket) => (
                   <Command.Item
                     key={ticket.id}
-                    value={`${ticket.ticketKey} ${ticket.title}`}
+                    value={ticket.id}
+                    keywords={[ticket.ticketKey, ticket.displayKey || '', ticket.title, ticket.status, ticket.priority]}
                     onSelect={() => {
+                      setIsOpen(false);
+                      onSelectTicket(ticket);
+                    }}
+                    onClick={() => {
                       setIsOpen(false);
                       onSelectTicket(ticket);
                     }}
@@ -119,7 +124,7 @@ export function CommandPalette({
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <span className="font-mono text-xs font-semibold text-slate-500 dark:text-slate-400 group-aria-selected:text-slate-900 dark:group-aria-selected:text-slate-100 shrink-0">
-                        {ticket.ticketKey}
+                        {ticket.displayKey || ticket.ticketKey}
                       </span>
                       <span className="truncate text-xs font-medium text-slate-800 dark:text-slate-200 group-aria-selected:text-slate-900 dark:group-aria-selected:text-slate-100">
                         {ticket.title}
@@ -152,8 +157,13 @@ export function CommandPalette({
                 {projects.map((proj) => (
                   <Command.Item
                     key={proj.id}
-                    value={`project ${proj.key} ${proj.name}`}
+                    value={proj.id}
+                    keywords={[proj.key, proj.name]}
                     onSelect={() => {
+                      setIsOpen(false);
+                      onSelectProject(proj.key);
+                    }}
+                    onClick={() => {
                       setIsOpen(false);
                       onSelectProject(proj.key);
                     }}

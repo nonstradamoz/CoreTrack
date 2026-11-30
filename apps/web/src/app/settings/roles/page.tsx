@@ -163,10 +163,10 @@ export default function RolesSettingsPage() {
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-slate-200 dark:border-slate-800 gap-6 text-xs font-semibold">
+      <div className="flex border-b border-slate-200 dark:border-slate-800 gap-4 sm:gap-6 text-xs font-semibold overflow-x-auto pb-0.5 whitespace-nowrap">
         <button
           onClick={() => setActiveTab('ROLES')}
-          className={`pb-3 flex items-center gap-2 border-b-2 transition ${
+          className={`pb-3 flex items-center gap-2 border-b-2 transition shrink-0 cursor-pointer ${
             activeTab === 'ROLES'
               ? 'border-blue-600 text-blue-600 dark:text-blue-400 font-bold'
               : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
@@ -178,7 +178,7 @@ export default function RolesSettingsPage() {
 
         <button
           onClick={() => setActiveTab('MEMBERS')}
-          className={`pb-3 flex items-center gap-2 border-b-2 transition ${
+          className={`pb-3 flex items-center gap-2 border-b-2 transition shrink-0 cursor-pointer ${
             activeTab === 'MEMBERS'
               ? 'border-blue-600 text-blue-600 dark:text-blue-400 font-bold'
               : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
@@ -190,7 +190,7 @@ export default function RolesSettingsPage() {
 
         <Link
           href="/settings/users"
-          className="pb-3 flex items-center gap-2 border-b-2 border-transparent text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 transition"
+          className="pb-3 flex items-center gap-2 border-b-2 border-transparent text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 transition shrink-0"
         >
           <UserPlus className="h-4 w-4" />
           <span>User Directory & Add User</span>

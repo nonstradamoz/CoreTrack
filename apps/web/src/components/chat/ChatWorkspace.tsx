@@ -39,6 +39,7 @@ import {
   Check,
   FileText,
   ExternalLink,
+  ChevronLeft,
 } from 'lucide-react';
 
 const QUICK_EMOJIS = ['👍', '❤️', '🎉', '👀', '🚀'];
@@ -55,6 +56,13 @@ export function ChatWorkspace({ compact = false }: { compact?: boolean }) {
   const [threadInput, setThreadInput] = useState('');
   const [isNewDmOpen, setIsNewDmOpen] = useState(false);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
+  const [mobileView, setMobileView] = useState<'CHANNELS' | 'MESSAGES'>('CHANNELS');
+
+  const handleSelectChannel = (channelId: string) => {
+    setSelectedChannelId(channelId);
+    setActiveThreadParent(null);
+    setMobileView('MESSAGES');
+  };
 
   // Message Search State
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -130,6 +138,7 @@ export function ChatWorkspace({ compact = false }: { compact?: boolean }) {
 
   function handleJumpToMatch(match: ChatSearchMatch) {
     setSelectedChannelId(match.channelId);
+    setMobileView('MESSAGES');
     if (match.parentMessageId) {
       const parent = messages.find((m) => m.id === match.parentMessageId);
       if (parent) setActiveThreadParent(parent);
@@ -256,6 +265,7 @@ export function ChatWorkspace({ compact = false }: { compact?: boolean }) {
       setIsNewDmOpen(false);
       queryClient.invalidateQueries({ queryKey: ['chatChannels'] });
       setSelectedChannelId(channel.id);
+      setMobileView('MESSAGES');
     },
   });
 
@@ -362,7 +372,7 @@ export function ChatWorkspace({ compact = false }: { compact?: boolean }) {
       }`}
     >
       {/* ── LEFT SIDEBAR: CHANNELS & DMs ────────────────────────────────────── */}
-      <aside className={`${compact ? 'w-56' : 'w-68'} shrink-0 border-r border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 flex flex-col`}>
+      <aside className={`${compact ? 'w-56' : 'w-full md:w-68'} shrink-0 border-r border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 flex flex-col ${mobileView === 'MESSAGES' ? 'hidden md:flex' : 'flex'}`}>
         <div className="p-3 border-b border-slate-200 dark:border-slate-800 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
@@ -434,10 +444,7 @@ export function ChatWorkspace({ compact = false }: { compact?: boolean }) {
                       key={ch.id}
                       channel={ch}
                       active={ch.id === selectedChannelId}
-                      onClick={() => {
-                        setSelectedChannelId(ch.id);
-                        setActiveThreadParent(null);
-                      }}
+                      onClick={() => handleSelectChannel(ch.id)}
                     />
                   ))}
                   {projectChannels.length === 0 && (
@@ -457,10 +464,7 @@ export function ChatWorkspace({ compact = false }: { compact?: boolean }) {
                       key={ch.id}
                       channel={ch}
                       active={ch.id === selectedChannelId}
-                      onClick={() => {
-                        setSelectedChannelId(ch.id);
-                        setActiveThreadParent(null);
-                      }}
+                      onClick={() => handleSelectChannel(ch.id)}
                     />
                   ))}
                   {teamChannels.length === 0 && (
@@ -487,10 +491,7 @@ export function ChatWorkspace({ compact = false }: { compact?: boolean }) {
                       key={ch.id}
                       channel={ch}
                       active={ch.id === selectedChannelId}
-                      onClick={() => {
-                        setSelectedChannelId(ch.id);
-                        setActiveThreadParent(null);
-                      }}
+                      onClick={() => handleSelectChannel(ch.id)}
                     />
                   ))}
                   {dmChannels.length === 0 && (
@@ -504,12 +505,20 @@ export function ChatWorkspace({ compact = false }: { compact?: boolean }) {
       </aside>
 
       {/* ── CENTER: MESSAGE STREAM & COMPOSER ──────────────────────────────── */}
-      <main className="flex-1 flex flex-col min-w-0">
+      <main className={`flex-1 flex flex-col min-w-0 ${mobileView === 'CHANNELS' ? 'hidden md:flex' : 'flex'}`}>
         {activeChannel ? (
           <>
             {/* Channel Header */}
             <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setMobileView('CHANNELS')}
+                  className="md:hidden p-1 -ml-1 rounded-lg text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer shrink-0"
+                  title="Back to Channels"
+                >
+                  <ChevronLeft className="h-5 w-5" />
+                </button>
                 <div className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                   {activeChannel.channelType === 'PROJECT' ? (
                     <FolderGit2 className="h-4 w-4 text-blue-600" />

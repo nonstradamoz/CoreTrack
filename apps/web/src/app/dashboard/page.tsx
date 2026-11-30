@@ -464,8 +464,8 @@ export default function PortfolioDashboardPage() {
       {/* 3. INTERACTIVE CALENDAR, TEAMS & FAVORITES BELOW STATS */}
       <section className="p-6 rounded-3xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 shadow-2xs space-y-6">
         {/* Navigation Tabs: Calendar | Teams | Favorites */}
-        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 pb-4">
-          <div className="flex items-center gap-6 text-sm font-semibold text-slate-400 dark:text-slate-500">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800/80 pb-4">
+          <div className="flex items-center gap-4 sm:gap-6 text-sm font-semibold text-slate-400 dark:text-slate-500">
             <button
               onClick={() => setActiveTab('CALENDAR')}
               className={`transition pb-1 cursor-pointer ${activeTab === 'CALENDAR'

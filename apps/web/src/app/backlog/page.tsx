@@ -232,7 +232,7 @@ export default function BacklogPage() {
             <div className="flex flex-col gap-4">
               {/* Sprint Header & Controls */}
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                   <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                     {activeOrPlanningSprint.name}
                   </h2>
@@ -254,7 +254,7 @@ export default function BacklogPage() {
                 </div>
 
                 {/* Capacity & Lifecycle Controls */}
-                <div className="flex items-center gap-4">
+                <div className="flex flex-wrap items-center gap-3">
                   {/* Story Points Capacity Meter */}
                   <div className="flex items-center gap-3 bg-slate-50 dark:bg-slate-800/60 px-3.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700">
                     <div className="flex flex-col">

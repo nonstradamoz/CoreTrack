@@ -718,17 +718,17 @@ function AuthenticatedAppShell({ children }: { children: React.ReactNode }) {
           {/* Center: Global Pill Search Bar matching Reference ("Find your Task , Projects ...") */}
           <div
             onClick={() => setIsCommandPaletteOpen(true)}
-            className="flex-1 max-w-md mx-4 flex items-center gap-2.5 px-4 py-2 rounded-full border border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/70 hover:border-blue-400 dark:hover:border-blue-500 text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 shadow-2xs transition cursor-pointer"
+            className="flex-1 max-w-md mx-2 sm:mx-4 flex items-center gap-2 px-3 sm:px-4 py-2 rounded-full border border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/70 hover:border-blue-400 dark:hover:border-blue-500 text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 shadow-2xs transition cursor-pointer min-w-0"
           >
             <Search className="h-4 w-4 text-slate-400 shrink-0" />
-            <span className="truncate">Find your Task , Projects ...</span>
+            <span className="truncate">Find Task, Project...</span>
             <kbd className="ml-auto hidden sm:inline-block px-1.5 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-mono text-slate-400 shadow-2xs">
               ⌘K
             </kbd>
           </div>
 
           {/* Right: Digital Clock + Messages + Notification Bell + Panel Toggle */}
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             {/* Live Clock Widget matching Reference: "20:12:44", "Wednesday, 11 May" */}
             <div className="hidden lg:flex flex-col text-right">
               <span className="text-xs font-mono font-bold text-slate-800 dark:text-slate-200 leading-tight">
@@ -743,7 +743,7 @@ function AuthenticatedAppShell({ children }: { children: React.ReactNode }) {
             <button
               onClick={() => setIsChatDrawerOpen(true)}
               title="Quick Chat"
-              className="relative p-2 rounded-full border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-blue-600 transition shadow-2xs cursor-pointer"
+              className="relative p-1.5 sm:p-2 rounded-full border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-blue-600 transition shadow-2xs cursor-pointer"
             >
               <MessageCircle className="h-4 w-4" />
               {totalChatUnread > 0 && (
@@ -757,7 +757,7 @@ function AuthenticatedAppShell({ children }: { children: React.ReactNode }) {
             <button
               onClick={() => setIsDailyStatusDrawerOpen(true)}
               title="Daily Standup (Cmd+D)"
-              className="p-2 rounded-full border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-blue-600 transition shadow-2xs cursor-pointer"
+              className="p-1.5 sm:p-2 rounded-full border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-blue-600 transition shadow-2xs cursor-pointer"
             >
               <CalendarCheck2 className="h-4 w-4" />
             </button>
@@ -769,7 +769,7 @@ function AuthenticatedAppShell({ children }: { children: React.ReactNode }) {
             <button
               onClick={handleToggleRightPanel}
               title={isRightPanelOpen ? 'Hide right panel' : 'Show right panel'}
-              className={`p-2 rounded-full border transition cursor-pointer ${isRightPanelOpen
+              className={`p-1.5 sm:p-2 rounded-full border transition cursor-pointer ${isRightPanelOpen
                 ? 'border-blue-200 bg-blue-50 text-blue-600 dark:border-blue-900/60 dark:bg-blue-950/60 dark:text-blue-400'
                 : 'border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
                 }`}
@@ -853,6 +853,35 @@ function AuthenticatedAppShell({ children }: { children: React.ReactNode }) {
                 <Users className="h-4 w-4" />
                 <span>Teams</span>
               </Link>
+              <Link
+                href="/chat"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className={`flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold ${activeNav === 'CHAT'
+                  ? 'bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-400'
+                  : 'text-slate-700 dark:text-slate-300'
+                  }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <MessageCircle className="h-4 w-4" />
+                  <span>Chat</span>
+                </div>
+                {totalChatUnread > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full bg-blue-600 text-white text-[10px] font-bold">
+                    {totalChatUnread}
+                  </span>
+                )}
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  setIsDailyStatusDrawerOpen(true);
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer text-left"
+              >
+                <CalendarCheck2 className="h-4 w-4" />
+                <span>Daily Standup</span>
+              </button>
               <Link
                 href="/table"
                 onClick={() => setIsMobileMenuOpen(false)}
