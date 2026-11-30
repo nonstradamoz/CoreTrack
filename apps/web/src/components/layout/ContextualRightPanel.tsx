@@ -40,6 +40,7 @@ export function ContextualRightPanel({
     queryFn: fetchCurrentUser,
   });
   const { user, roleTier } = usePermissions();
+  const currentUserId = user?.id || currentUser?.id;
 
   const projectKey = activeProject?.key || 'CORE';
 
@@ -68,17 +69,22 @@ export function ContextualRightPanel({
     month: 'short',
   }).format(new Date());
 
+  // Filter so that only tasks assigned to the current user are displayed
+  const userTickets = currentUserId
+    ? tickets.filter((t) => t.assigneeId === currentUserId || t.assignee?.id === currentUserId)
+    : [];
+
   // Derive counts
-  const openTickets = tickets.filter((t) => t.status !== 'DONE' && t.status !== 'RESOLVED');
-  const closedTickets = tickets.filter((t) => t.status === 'DONE' || t.status === 'RESOLVED');
-  const overdueTickets = tickets.filter((t) => {
+  const openTickets = userTickets.filter((t) => t.status !== 'DONE' && t.status !== 'RESOLVED');
+  const closedTickets = userTickets.filter((t) => t.status === 'DONE' || t.status === 'RESOLVED');
+  const overdueTickets = userTickets.filter((t) => {
     if (!t.dueDate || t.status === 'DONE' || t.status === 'RESOLVED') return false;
     const d = new Date(t.dueDate);
     d.setHours(0, 0, 0, 0);
     return d.getTime() < today.getTime();
   });
 
-  const displayedTickets = tickets.filter((t) => {
+  const displayedTickets = userTickets.filter((t) => {
     if (filterMode === 'OPEN') return t.status !== 'DONE' && t.status !== 'RESOLVED';
     if (filterMode === 'CLOSED') return t.status === 'DONE' || t.status === 'RESOLVED';
     if (filterMode === 'OVERDUE') {
@@ -145,7 +151,7 @@ export function ContextualRightPanel({
             >
               <span>All</span>
               <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${filterMode === 'ALL' ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'}`}>
-                {tickets.length}
+                {userTickets.length}
               </span>
             </button>
 
@@ -201,7 +207,7 @@ export function ContextualRightPanel({
             ) : displayedTickets.length === 0 ? (
               <div className="py-12 text-center px-4 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800">
                 <Sparkles className="h-6 w-6 text-blue-500 mx-auto mb-2" />
-                <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">No tasks in this view</p>
+                <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">No tasks assigned to you</p>
                 <p className="text-[11px] text-slate-400 mt-0.5">Everything looks clear and up to date.</p>
               </div>
             ) : (
@@ -256,9 +262,9 @@ export function ContextualRightPanel({
 
                     {/* Right Checkbox / Completion Circle matching reference */}
                     {(() => {
-                      const isAssignedToCurrentUser = Boolean(user?.id && t.assigneeId === user.id);
+                      const isAssignedToCurrentUser = Boolean(currentUserId && (t.assigneeId === currentUserId || t.assignee?.id === currentUserId));
                       const isHigherAuthority = roleTier >= 2;
-                      const canToggleThisTask = isHigherAuthority || isAssignedToCurrentUser || (!t.assigneeId && t.reporterId === user?.id);
+                      const canToggleThisTask = isHigherAuthority || isAssignedToCurrentUser || (!t.assigneeId && t.reporterId === currentUserId);
 
                       if (!canToggleThisTask) {
                         return (
