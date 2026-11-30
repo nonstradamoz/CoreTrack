@@ -205,20 +205,19 @@ export default function ProjectDetailPage() {
   };
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-[#F5F6F8] dark:bg-[#111318] overflow-y-auto">
+    <div className="flex-1 flex flex-col min-w-0 space-y-6">
       {/* Top Breadcrumb & Header */}
-      <div className="border-b border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 px-6 py-5 transition-colors">
-        <div className="max-w-7xl mx-auto space-y-4">
-          <div className="flex items-center justify-between">
-            <Link
-              href="/projects"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-blue-600 transition"
-            >
-              <ChevronLeft className="h-4 w-4" />
-              <span>Back to Projects</span>
-            </Link>
+      <div className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <Link
+            href="/projects"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-blue-600 transition"
+          >
+            <ChevronLeft className="h-4 w-4" />
+            <span>Back to Projects</span>
+          </Link>
 
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
               <Link
                 href={`/?projectKey=${project.key}`}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600 transition shadow-2xs"
@@ -259,8 +258,8 @@ export default function ProjectDetailPage() {
             </div>
           </div>
 
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2.5 mb-1.5">
                 <span className="px-2.5 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950 text-blue-600 dark:text-blue-400 font-mono font-bold text-xs border border-blue-200 dark:border-blue-900">
                   {project.key}
@@ -280,7 +279,7 @@ export default function ProjectDetailPage() {
                   </span>
                 ))}
               </div>
-              <h1 className="text-xl md:text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
+              <h1 className="text-xl md:text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight break-words">
                 {project.name}
               </h1>
               <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-2xl leading-relaxed">
@@ -292,7 +291,7 @@ export default function ProjectDetailPage() {
             </div>
 
             {/* Quick Milestone & Task Completion Stats */}
-            <div className="flex items-center justify-between sm:justify-start gap-3 sm:gap-4 bg-slate-50 dark:bg-slate-800/60 p-3 sm:p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 w-full md:w-auto shrink-0">
+            <div className="flex items-center justify-between sm:justify-start gap-3 sm:gap-4 bg-slate-50 dark:bg-slate-800/60 p-3 sm:p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 w-full lg:w-auto shrink-0">
               <div className="text-center px-2">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Completion</div>
                 <div className="text-xl font-black text-blue-600 dark:text-blue-400">{progress}%</div>
@@ -315,7 +314,7 @@ export default function ProjectDetailPage() {
           </div>
 
           {/* Navigation Tabs */}
-          <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 overflow-x-auto pb-1">
+          <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 overflow-x-auto pb-1 max-w-full">
             {(
               [
                 { id: 'OVERVIEW', label: 'Personnel & Team', icon: Users },
@@ -343,18 +342,15 @@ export default function ProjectDetailPage() {
             })}
           </div>
         </div>
-      </div>
 
-      {/* Content Area */}
-      <div className="p-6 max-w-7xl mx-auto w-full space-y-6">
-        {/* TAB 1: OVERVIEW & PERSONNEL */}
-        {activeTab === 'OVERVIEW' && (
-          <div className="space-y-6">
-            {/* Project Summary (Completed, Blockers, Planned + Optional AI Brief) */}
-            <ProjectSummaryCard projectKey={project.key} />
+      {/* TAB 1: OVERVIEW & PERSONNEL */}
+      {activeTab === 'OVERVIEW' && (
+        <div className="space-y-6">
+          {/* Project Summary (Completed, Blockers, Planned + Optional AI Brief) */}
+          <ProjectSummaryCard projectKey={project.key} />
 
-            {/* Key Personnel Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {/* Key Personnel Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
               {/* Project Manager Card */}
               <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 p-5 shadow-2xs">
                 <div className="flex items-center justify-between text-xs text-slate-400 font-semibold mb-3">
@@ -405,7 +401,7 @@ export default function ProjectDetailPage() {
               <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 p-5 shadow-2xs">
                 <div className="flex items-center justify-between text-xs text-slate-400 font-semibold mb-3">
                   <span>Assigned Teams</span>
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     {canManageMembers && (
                       <button
                         type="button"
@@ -459,7 +455,7 @@ export default function ProjectDetailPage() {
                 </div>
 
                 {canManageMembers && (
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     <button
                       onClick={() => setIsAssignTeamsOpen(true)}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-xs transition cursor-pointer"
@@ -497,7 +493,7 @@ export default function ProjectDetailPage() {
                           className="rounded-xl border border-slate-200/80 dark:border-slate-800 overflow-hidden"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-800">
-                            <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                               <UsersRound className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
                               <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
                                 {team.name}
@@ -804,7 +800,7 @@ export default function ProjectDetailPage() {
         {activeTab === 'TASKS' && (
           <div className="space-y-6">
             {/* Status Breakdown Counters */}
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3">
               {Object.entries(project.ticketStatusBreakdown || {}).map(([st, count]) => (
                 <div
                   key={st}
@@ -1005,7 +1001,7 @@ export default function ProjectDetailPage() {
                     {log.user?.fullName ? log.user.fullName[0] : 'S'}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                       <span className="font-bold text-slate-900 dark:text-slate-100">
                         {log.user?.fullName || 'System'}
                       </span>
@@ -1037,7 +1033,6 @@ export default function ProjectDetailPage() {
             }}
           />
         )}
-      </div>
 
       {/* EDIT PROJECT MODAL */}
       {isEditModalOpen && (
@@ -1955,7 +1950,7 @@ function AssignTeamsModal({
                   }`}
                 >
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                       <span className="font-bold text-slate-900 dark:text-slate-100 truncate">
                         {team.name}
                       </span>
@@ -1988,7 +1983,7 @@ function AssignTeamsModal({
             <span className="text-[11px] text-slate-400">
               {selectedIds.length} team{selectedIds.length !== 1 ? 's' : ''} selected
             </span>
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={onClose}

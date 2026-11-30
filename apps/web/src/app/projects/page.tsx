@@ -181,106 +181,103 @@ export default function ProjectsPage() {
   };
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-[#F5F6F8] dark:bg-[#111318] overflow-y-auto">
+    <div className="flex-1 flex flex-col min-w-0 space-y-6">
       {/* Top Header Banner */}
-      <div className="border-b border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 px-6 py-5 transition-colors">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 max-w-7xl mx-auto">
-          <div>
-            <div className="flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500 font-medium mb-1">
-              <span>Organization</span>
-              <ChevronRight className="h-3.5 w-3.5" />
-              <span className="text-slate-900 dark:text-slate-200 font-semibold">Project Management</span>
-            </div>
-            <h1 className="text-xl md:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">
-              Projects & Portfolios
-            </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Manage enterprise projects, assignments, milestones, and deliverable deadlines
-            </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500 font-medium mb-1">
+            <span>Organization</span>
+            <ChevronRight className="h-3.5 w-3.5" />
+            <span className="text-slate-900 dark:text-slate-200 font-semibold">Project Management</span>
           </div>
+          <h1 className="text-xl md:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">
+            Projects & Portfolios
+          </h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            Manage enterprise projects, assignments, milestones, and deliverable deadlines
+          </p>
+        </div>
 
-          <div className="flex items-center gap-3">
-            {canCreateProject && (
-              <button
-                onClick={() => setIsCreateModalOpen(true)}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-sm transition active:scale-95 cursor-pointer"
-              >
-                <Plus className="h-4 w-4" />
-                <span>Create Project</span>
-              </button>
-            )}
+        <div className="flex items-center gap-3 shrink-0">
+          {canCreateProject && (
+            <button
+              onClick={() => setIsCreateModalOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-2xs transition active:scale-95 cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Create Project</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* 1. AGGREGATE METRICS CARDS */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 2xl:grid-cols-5 gap-3.5">
+        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 shadow-2xs">
+          <div className="flex items-center justify-between text-slate-400 text-xs font-semibold">
+            <span>Total Projects</span>
+            <FolderGit2 className="h-4 w-4 text-blue-500" />
+          </div>
+          <div className="mt-2 text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
+            {metrics?.totalProjects ?? projects.length}
+          </div>
+          <div className="mt-1 text-[11px] text-slate-400">Org-wide active workspace</div>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 shadow-2xs">
+          <div className="flex items-center justify-between text-slate-400 text-xs font-semibold">
+            <span>Active</span>
+            <span className="h-2 w-2 rounded-full bg-blue-500 animate-pulse" />
+          </div>
+          <div className="mt-2 text-2xl font-black text-blue-600 dark:text-blue-400 tracking-tight">
+            {metrics?.activeProjects ?? 0}
+          </div>
+          <div className="mt-1 text-[11px] text-slate-400">In continuous execution</div>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 shadow-2xs">
+          <div className="flex items-center justify-between text-slate-400 text-xs font-semibold">
+            <span>Overdue</span>
+            <AlertTriangle className="h-4 w-4 text-rose-500" />
+          </div>
+          <div className="mt-2 text-2xl font-black text-rose-600 dark:text-rose-400 tracking-tight">
+            {metrics?.overdueProjects ?? 0}
+          </div>
+          <div className="mt-1 text-[11px] text-rose-500/80 font-medium">Requires immediate intervention</div>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 shadow-2xs">
+          <div className="flex items-center justify-between text-slate-400 text-xs font-semibold">
+            <span>Completed</span>
+            <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+          </div>
+          <div className="mt-2 text-2xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight">
+            {metrics?.completedProjects ?? 0}
+          </div>
+          <div className="mt-1 text-[11px] text-slate-400">Delivered successfully</div>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 shadow-2xs sm:col-span-2 md:col-span-1 2xl:col-span-1">
+          <div className="flex items-center justify-between text-slate-400 text-xs font-semibold">
+            <span>Overall Progress</span>
+            <Sparkles className="h-4 w-4 text-indigo-500" />
+          </div>
+          <div className="mt-2 text-2xl font-black text-indigo-600 dark:text-indigo-400 tracking-tight">
+            {metrics?.overallProgress ?? 0}%
+          </div>
+          <div className="mt-1.5 w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
+            <div
+              className="bg-indigo-600 dark:bg-indigo-400 h-full rounded-full transition-all duration-500"
+              style={{ width: `${metrics?.overallProgress ?? 0}%` }}
+            />
           </div>
         </div>
       </div>
 
-      <div className="p-6 max-w-7xl mx-auto w-full space-y-6">
-        {/* 1. AGGREGATE METRICS CARDS */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
-          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 shadow-2xs">
-            <div className="flex items-center justify-between text-slate-400 text-xs font-semibold">
-              <span>Total Projects</span>
-              <FolderGit2 className="h-4 w-4 text-blue-500" />
-            </div>
-            <div className="mt-2 text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
-              {metrics?.totalProjects ?? projects.length}
-            </div>
-            <div className="mt-1 text-[11px] text-slate-400">Org-wide active workspace</div>
-          </div>
-
-          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 shadow-2xs">
-            <div className="flex items-center justify-between text-slate-400 text-xs font-semibold">
-              <span>Active</span>
-              <span className="h-2 w-2 rounded-full bg-blue-500 animate-pulse" />
-            </div>
-            <div className="mt-2 text-2xl font-black text-blue-600 dark:text-blue-400 tracking-tight">
-              {metrics?.activeProjects ?? 0}
-            </div>
-            <div className="mt-1 text-[11px] text-slate-400">In continuous execution</div>
-          </div>
-
-          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 shadow-2xs">
-            <div className="flex items-center justify-between text-slate-400 text-xs font-semibold">
-              <span>Overdue</span>
-              <AlertTriangle className="h-4 w-4 text-rose-500" />
-            </div>
-            <div className="mt-2 text-2xl font-black text-rose-600 dark:text-rose-400 tracking-tight">
-              {metrics?.overdueProjects ?? 0}
-            </div>
-            <div className="mt-1 text-[11px] text-rose-500/80 font-medium">Requires immediate intervention</div>
-          </div>
-
-          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 shadow-2xs">
-            <div className="flex items-center justify-between text-slate-400 text-xs font-semibold">
-              <span>Completed</span>
-              <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-            </div>
-            <div className="mt-2 text-2xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight">
-              {metrics?.completedProjects ?? 0}
-            </div>
-            <div className="mt-1 text-[11px] text-slate-400">Delivered successfully</div>
-          </div>
-
-          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 shadow-2xs col-span-2 sm:col-span-1">
-            <div className="flex items-center justify-between text-slate-400 text-xs font-semibold">
-              <span>Overall Progress</span>
-              <Sparkles className="h-4 w-4 text-indigo-500" />
-            </div>
-            <div className="mt-2 text-2xl font-black text-indigo-600 dark:text-indigo-400 tracking-tight">
-              {metrics?.overallProgress ?? 0}%
-            </div>
-            <div className="mt-1.5 w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
-              <div
-                className="bg-indigo-600 dark:bg-indigo-400 h-full rounded-full transition-all duration-500"
-                style={{ width: `${metrics?.overallProgress ?? 0}%` }}
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* 2. FILTER TABS & SEARCH BAR */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2">
-          {/* Tabs */}
-          <div className="flex items-center gap-1.5 p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 overflow-x-auto shadow-2xs">
+      {/* 2. FILTER TABS & SEARCH BAR */}
+      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 pt-1">
+        {/* Tabs */}
+        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 overflow-x-auto shadow-2xs max-w-full">
             {(['ALL', 'ACTIVE', 'OVERDUE', 'COMPLETED', 'ON_HOLD', 'ARCHIVED'] as const).map((tab) => (
               <button
                 key={tab}
@@ -307,7 +304,7 @@ export default function ProjectsPage() {
           </div>
 
           {/* Search box */}
-          <div className="relative min-w-[240px]">
+          <div className="relative w-full lg:w-72 shrink-0">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
             <input
               type="text"
@@ -340,7 +337,7 @@ export default function ProjectsPage() {
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
             {filteredProjects.map((p) => {
               const progress = p.progressPercentage ?? 0;
               const status = p.computedStatus || p.status || 'NOT_STARTED';
@@ -355,17 +352,17 @@ export default function ProjectsPage() {
                   <div>
                     {/* Header: Key & Status Badge */}
                     <div className="flex items-center justify-between gap-2 mb-2.5">
-                      <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-[11px] font-mono font-bold text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-[11px] font-mono font-bold text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shrink-0">
                           {p.key}
                         </span>
                         {p.primaryTeam && (
-                          <span className="text-[11px] text-slate-400 dark:text-slate-500 font-medium">
+                          <span className="text-[11px] text-slate-400 dark:text-slate-500 font-medium truncate">
                             {p.primaryTeam.name}
                           </span>
                         )}
                       </div>
-                      {getStatusBadge(status)}
+                      <div className="shrink-0">{getStatusBadge(status)}</div>
                     </div>
 
                     {/* Project Title & Description */}
@@ -414,44 +411,44 @@ export default function ProjectsPage() {
                     {/* Personnel & Dates Stack */}
                     <div className="mt-4 space-y-2 text-xs">
                       {/* Project Manager */}
-                      <div className="flex items-center justify-between">
-                        <span className="text-slate-400">Project Manager</span>
-                        <div className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300">
-                          <div className="h-5 w-5 rounded-full bg-blue-600 text-[10px] font-bold text-white flex items-center justify-center">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-400 shrink-0">Project Manager</span>
+                        <div className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 min-w-0">
+                          <div className="h-5 w-5 rounded-full bg-blue-600 text-[10px] font-bold text-white flex items-center justify-center shrink-0">
                             {p.projectManager?.fullName ? p.projectManager.fullName[0] : 'U'}
                           </div>
-                          <span>{p.projectManager?.fullName || 'Unassigned'}</span>
+                          <span className="truncate">{p.projectManager?.fullName || 'Unassigned'}</span>
                         </div>
                       </div>
 
                       {/* Reviewer */}
-                      <div className="flex items-center justify-between">
-                        <span className="text-slate-400">Reviewer</span>
-                        <div className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300">
-                          <div className="h-5 w-5 rounded-full bg-slate-700 text-[10px] font-bold text-white flex items-center justify-center">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-400 shrink-0">Reviewer</span>
+                        <div className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 min-w-0">
+                          <div className="h-5 w-5 rounded-full bg-slate-700 text-[10px] font-bold text-white flex items-center justify-center shrink-0">
                             {p.reviewer?.fullName ? p.reviewer.fullName[0] : 'R'}
                           </div>
-                          <span>{p.reviewer?.fullName || 'Unassigned'}</span>
+                          <span className="truncate">{p.reviewer?.fullName || 'Unassigned'}</span>
                         </div>
                       </div>
 
                       {/* Assigned Teams & Members */}
-                      <div className="flex items-center justify-between">
-                        <span className="text-slate-400">Assigned</span>
-                        <div className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300">
-                          <Users className="h-3.5 w-3.5 text-slate-400" />
-                          <span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-400 shrink-0">Assigned</span>
+                        <div className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 min-w-0">
+                          <Users className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                          <span className="truncate">
                             {p.assignedTeams?.length ?? 0} {(p.assignedTeams?.length ?? 0) === 1 ? 'Team' : 'Teams'} · {p.memberCount ?? 0} {(p.memberCount ?? 0) === 1 ? 'Member' : 'Members'}
                           </span>
                         </div>
                       </div>
 
                       {/* Deadline */}
-                      <div className="flex items-center justify-between">
-                        <span className="text-slate-400">Target Deadline</span>
-                        <div className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300">
-                          <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                          <span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-400 shrink-0">Target Deadline</span>
+                        <div className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 min-w-0">
+                          <Calendar className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                          <span className="truncate">
                             {p.deadline ? new Date(p.deadline).toLocaleDateString() : 'No date set'}
                           </span>
                         </div>
@@ -460,11 +457,11 @@ export default function ProjectsPage() {
                   </div>
 
                   {/* Footer Actions */}
-                  <div className="mt-5 pt-3.5 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                  <div className="mt-5 pt-3.5 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                       <Link
                         href={`/projects/${p.key}`}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-200 dark:hover:bg-slate-700 transition"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-200 dark:hover:bg-slate-700 transition"
                       >
                         <span>Details</span>
                         <ChevronRight className="h-3.5 w-3.5" />
@@ -490,7 +487,7 @@ export default function ProjectsPage() {
                       </button>
                     </div>
 
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1 ml-auto">
                       {canEditThisProject && (
                         <button
                           onClick={() => setEditingProject(p)}
@@ -525,7 +522,6 @@ export default function ProjectsPage() {
             })}
           </div>
         )}
-      </div>
 
       {/* CREATE PROJECT MODAL (Super Admin / Admin Only) */}
       {isCreateModalOpen && (

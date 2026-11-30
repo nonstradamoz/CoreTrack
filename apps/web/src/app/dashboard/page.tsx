@@ -238,7 +238,7 @@ export default function PortfolioDashboardPage() {
         </div>
 
         {/* Project Cards Row */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4 sm:gap-5">
           {projectsHealth.length === 0 ? (
             <div className="col-span-full py-12 px-6 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-center flex flex-col items-center justify-center">
               <div className="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 flex items-center justify-center mb-3">
@@ -330,7 +330,7 @@ export default function PortfolioDashboardPage() {
                   </div>
 
                   {/* Bottom Row: Manager, Reviewer, Teams/Members & Due Date */}
-                  <div className="flex items-center justify-between gap-2 z-10 pt-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2 z-10 pt-1">
                     <div className="flex items-center gap-1.5 min-w-0">
                       <div className="flex items-center -space-x-1.5 shrink-0">
                         <div
@@ -352,13 +352,13 @@ export default function PortfolioDashboardPage() {
                       </div>
                       <span
                         title={`${fullProj?.assignedTeams?.length ?? 0} team(s) · ${fullProj?.memberCount ?? 0} member(s)`}
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold truncate ${theme.pill} backdrop-blur-xs`}
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold truncate max-w-[110px] sm:max-w-none ${theme.pill} backdrop-blur-xs`}
                       >
                         {fullProj?.assignedTeams?.length ?? 0}T · {fullProj?.memberCount ?? 0}M
                       </span>
                     </div>
 
-                    <div className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium shrink-0 ${theme.pill} backdrop-blur-xs`}>
+                    <div className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium shrink-0 ${theme.pill} backdrop-blur-xs ml-auto`}>
                       <Calendar className="h-3 w-3" />
                       <span>{deadlineLabel}</span>
                     </div>
@@ -370,7 +370,7 @@ export default function PortfolioDashboardPage() {
       </section>
 
       {/* 2. EXECUTIVE KPI TELEMETRY & WORKLOAD STATS (CLICKABLE CARDS) */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {/* Card 1: Total Projects -> /projects */}
         <div
           onClick={() => router.push('/projects')}
@@ -386,7 +386,7 @@ export default function PortfolioDashboardPage() {
           <div className="text-3xl font-extrabold text-slate-900 dark:text-slate-100 group-hover:text-blue-600 transition">
             {summary?.totalProjects ?? 0}
           </div>
-          <p className="text-[11px] text-slate-400 mt-1 font-medium flex items-center justify-between">
+          <p className="text-[11px] text-slate-400 mt-1 font-medium flex flex-wrap items-center justify-between gap-1">
             <span>{summary?.totalTicketsCount ?? 0} active tasks in flight</span>
             <span className="text-[10px] text-blue-500 font-semibold opacity-0 group-hover:opacity-100 transition-opacity">View &rarr;</span>
           </p>
@@ -433,7 +433,7 @@ export default function PortfolioDashboardPage() {
           <div className="text-3xl font-extrabold text-rose-600 dark:text-rose-400">
             {summary?.slaAtRiskCount ?? 0}
           </div>
-          <p className="text-[11px] text-rose-500/90 mt-1 font-medium flex items-center justify-between">
+          <p className="text-[11px] text-rose-500/90 mt-1 font-medium flex flex-wrap items-center justify-between gap-1">
             <span>Within 4h of target deadline</span>
             <span className="text-[10px] text-rose-600 font-semibold opacity-0 group-hover:opacity-100 transition-opacity">Inspect &rarr;</span>
           </p>
@@ -454,7 +454,7 @@ export default function PortfolioDashboardPage() {
           <div className="text-3xl font-extrabold text-amber-600 dark:text-amber-400">
             {crossProjectBlockers.length}
           </div>
-          <p className="text-[11px] text-amber-500/90 mt-1 font-medium flex items-center justify-between">
+          <p className="text-[11px] text-amber-500/90 mt-1 font-medium flex flex-wrap items-center justify-between gap-1">
             <span>Dependency holds</span>
             <span className="text-[10px] text-amber-600 font-semibold opacity-0 group-hover:opacity-100 transition-opacity">View Tasks &rarr;</span>
           </p>
@@ -503,99 +503,104 @@ export default function PortfolioDashboardPage() {
         {/* Tab 1: CALENDAR VIEW */}
         {activeTab === 'CALENDAR' && (
           <div className="space-y-4">
-            {/* Day Headers Row */}
-            <div className="grid grid-cols-7 gap-2 text-center text-xs">
-              {calendarDays.map((d, i) => (
-                <div key={i} className="flex flex-col items-center">
-                  <span className="font-bold text-sm text-slate-800 dark:text-slate-200">{d.day}</span>
-                  <span className="text-[11px] text-slate-400">{d.label}</span>
-                  {d.active && (
-                    <div className="mt-1 flex flex-col items-center">
-                      <div className="h-1.5 w-1.5 rounded-full bg-blue-600 mb-0.5" />
-                      <span className="px-2 py-0.5 rounded-full bg-blue-600 text-white font-mono text-[10px] font-bold shadow-2xs">
-                        {d.time}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-
-            {/* Schedule Task Bands Row */}
-            <div className="relative pt-2 space-y-3 min-h-[120px]">
-              {scheduleItems.length === 0 ? (
-                <div className="py-8 px-4 text-center rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 flex flex-col items-center justify-center">
-                  <Calendar className="h-6 w-6 text-slate-300 dark:text-slate-600 mb-1.5" />
-                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    No scheduled tasks or deadlines for this week
-                  </p>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
-                    Tasks with target deadlines will automatically appear on your schedule.
-                  </p>
-                </div>
-              ) : (
-                scheduleItems.map((item, idx) => {
-                  const isPurple = item.color === 'purple';
-                  const isRose = item.color === 'rose';
-                  const colorClasses = isPurple
-                    ? 'bg-purple-500/20 dark:bg-purple-950/60 border-purple-300 dark:border-purple-800 text-purple-900 dark:text-purple-200'
-                    : isRose
-                      ? 'bg-rose-500/20 dark:bg-rose-950/60 border-rose-300 dark:border-rose-800 text-rose-900 dark:text-rose-200'
-                      : 'bg-blue-500/20 dark:bg-blue-950/60 border-blue-300 dark:border-blue-800 text-blue-900 dark:text-blue-200';
-
-                  const badgeColor = isPurple
-                    ? 'bg-purple-700 text-white'
-                    : isRose
-                      ? 'bg-rose-700 text-white'
-                      : 'bg-blue-700 text-white';
-
-                  return (
-                    <div key={item.id} className="relative h-10 w-full">
-                      <div
-                        onClick={() => {
-                          if (item.type === 'PROJECT') {
-                            handleNavigateProject(item.key, 'board');
-                          } else {
-                            handleOpenTicketByKey(item.key);
-                          }
-                        }}
-                        style={{
-                          left: `${item.span!.leftPct}%`,
-                          width: `${item.span!.widthPct}%`,
-                        }}
-                        className={`absolute top-0 bottom-0 px-3 rounded-2xl border ${colorClasses} flex items-center justify-between gap-2 shadow-2xs hover:shadow-xs transition cursor-pointer group overflow-hidden`}
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <div className={`h-5 px-1.5 rounded-full ${badgeColor} text-[9px] font-bold flex items-center justify-center shrink-0`}>
-                            {item.key}
-                          </div>
-                          <span className="text-xs font-bold truncate group-hover:underline">
-                            {item.title}
+            <div className="overflow-x-auto -mx-2 px-2 sm:mx-0 sm:px-0">
+              <div className="min-w-[560px] space-y-4">
+                {/* Day Headers Row */}
+                <div className="grid grid-cols-7 gap-2 text-center text-xs">
+                  {calendarDays.map((d, i) => (
+                    <div key={i} className="flex flex-col items-center">
+                      <span className="font-bold text-sm text-slate-800 dark:text-slate-200">{d.day}</span>
+                      <span className="text-[11px] text-slate-400">{d.label}</span>
+                      {d.active && (
+                        <div className="mt-1 flex flex-col items-center">
+                          <div className="h-1.5 w-1.5 rounded-full bg-blue-600 mb-0.5" />
+                          <span className="px-2 py-0.5 rounded-full bg-blue-600 text-white font-mono text-[10px] font-bold shadow-2xs">
+                            {d.time}
                           </span>
                         </div>
-                        <span className="text-[10px] font-mono opacity-80 shrink-0 hidden sm:inline">
-                          {item.dueTime}
-                        </span>
-                      </div>
+                      )}
                     </div>
-                  );
-                })
-              )}
-              {upcomingDeadlines.length > 0 && (
-                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-2 text-[11px]">
-                  <span className="text-slate-400 font-medium">Upcoming deadlines:</span>
-                  {upcomingDeadlines.slice(0, 4).map((d) => (
-                    <button
-                      key={d.id}
-                      onClick={() => handleNavigateProject(d.key, 'board')}
-                      className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/50 text-slate-700 dark:text-slate-300 font-medium cursor-pointer"
-                    >
-                      {d.key} · {d.deadline ? new Date(d.deadline).toLocaleDateString([], { month: 'short', day: 'numeric' }) : 'Soon'}
-                    </button>
                   ))}
                 </div>
-              )}
+
+                {/* Schedule Task Bands Row */}
+                <div className="relative pt-2 space-y-3 min-h-[120px]">
+                  {scheduleItems.length === 0 ? (
+                    <div className="py-8 px-4 text-center rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 flex flex-col items-center justify-center">
+                      <Calendar className="h-6 w-6 text-slate-300 dark:text-slate-600 mb-1.5" />
+                      <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        No scheduled tasks or deadlines for this week
+                      </p>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        Tasks with target deadlines will automatically appear on your schedule.
+                      </p>
+                    </div>
+                  ) : (
+                    scheduleItems.map((item, idx) => {
+                      const isPurple = item.color === 'purple';
+                      const isRose = item.color === 'rose';
+                      const colorClasses = isPurple
+                        ? 'bg-purple-500/20 dark:bg-purple-950/60 border-purple-300 dark:border-purple-800 text-purple-900 dark:text-purple-200'
+                        : isRose
+                          ? 'bg-rose-500/20 dark:bg-rose-950/60 border-rose-300 dark:border-rose-800 text-rose-900 dark:text-rose-200'
+                          : 'bg-blue-500/20 dark:bg-blue-950/60 border-blue-300 dark:border-blue-800 text-blue-900 dark:text-blue-200';
+
+                      const badgeColor = isPurple
+                        ? 'bg-purple-700 text-white'
+                        : isRose
+                          ? 'bg-rose-700 text-white'
+                          : 'bg-blue-700 text-white';
+
+                      return (
+                        <div key={item.id} className="relative h-10 w-full">
+                          <div
+                            onClick={() => {
+                              if (item.type === 'PROJECT') {
+                                handleNavigateProject(item.key, 'board');
+                              } else {
+                                handleOpenTicketByKey(item.key);
+                              }
+                            }}
+                            style={{
+                              left: `${item.span!.leftPct}%`,
+                              width: `${item.span!.widthPct}%`,
+                            }}
+                            className={`absolute top-0 bottom-0 px-3 rounded-2xl border ${colorClasses} flex items-center justify-between gap-2 shadow-2xs hover:shadow-xs transition cursor-pointer group overflow-hidden`}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <div className={`h-5 px-1.5 rounded-full ${badgeColor} text-[9px] font-bold flex items-center justify-center shrink-0`}>
+                                {item.key}
+                              </div>
+                              <span className="text-xs font-bold truncate group-hover:underline">
+                                {item.title}
+                              </span>
+                            </div>
+                            <span className="text-[10px] font-mono opacity-80 shrink-0 hidden sm:inline">
+                              {item.dueTime}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
             </div>
+
+            {upcomingDeadlines.length > 0 && (
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-2 text-[11px]">
+                <span className="text-slate-400 font-medium">Upcoming deadlines:</span>
+                {upcomingDeadlines.slice(0, 4).map((d) => (
+                  <button
+                    key={d.id}
+                    onClick={() => handleNavigateProject(d.key, 'board')}
+                    className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/50 text-slate-700 dark:text-slate-300 font-medium cursor-pointer truncate max-w-[200px]"
+                  >
+                    {d.key} · {d.deadline ? new Date(d.deadline).toLocaleDateString([], { month: 'short', day: 'numeric' }) : 'Soon'}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -609,7 +614,7 @@ export default function PortfolioDashboardPage() {
                 <p className="text-[11px] text-slate-400 mt-0.5">Create squads in the Teams module to see team distribution.</p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
                 {teamsList.map((t) => (
                   <div
                     key={t.id}
@@ -646,7 +651,7 @@ export default function PortfolioDashboardPage() {
             );
           }
           return (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
               {favProjects.map((fp) => (
                 <div
                   key={fp.id}
