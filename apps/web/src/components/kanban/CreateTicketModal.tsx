@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { X, Plus, AlertCircle, User, Calendar, Sparkles, Users, ShieldCheck } from 'lucide-react';
+import { X, Plus, AlertCircle, User, Calendar, Sparkles, Users, ShieldCheck, Lock } from 'lucide-react';
 import { Ticket, UserPersona, Team, fetchProjectAssignableUsers, fetchTeams, fetchProjects, fetchCurrentUser } from '../../lib/api';
 import { RichTextEditor } from '../ui/RichText';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -34,9 +34,10 @@ export function CreateTicketModal({
   onClose,
   onSubmit,
 }: CreateTicketModalProps) {
-  const { hasPermission, isOrgAdmin, roleTier } = usePermissions();
+  const { hasPermission, isOrgAdmin, roleTier, user: authUser } = usePermissions();
   const canCreateTask = hasPermission(Permissions.TICKET_CREATE);
   const isSuperAdmin = isOrgAdmin || roleTier >= 5;
+  const isEmployee = !isOrgAdmin && roleTier < 2;
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [ticketType, setTicketType] = useState<Ticket['ticketType']>('TASK');
@@ -49,42 +50,76 @@ export function CreateTicketModal({
   const [adminOnly, setAdminOnly] = useState(false);
   const [availableUsers, setAvailableUsers] = useState<UserPersona[]>([]);
   const [projectTeamsList, setProjectTeamsList] = useState<Team[]>([]);
+  const [currentUserInfo, setCurrentUserInfo] = useState<{ id: string; fullName: string; email: string } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       if (defaultTeamId) setTeamId(defaultTeamId);
-      if (projectId) {
-        fetchProjectAssignableUsers(projectId)
-          .then((users) => setAvailableUsers(users))
-          .catch(() => setAvailableUsers([]));
-      } else {
-        setAvailableUsers([]);
-      }
 
-      Promise.all([fetchTeams(), fetchProjects(), fetchCurrentUser().catch(() => null)])
-        .then(([allTeams, allProjects, currentUser]) => {
-          const activeProj = allProjects.find((p) => p.id === projectId);
-          const assignedIds = new Set((activeProj?.assignedTeams || []).map((t) => t.id));
-          let scoped = assignedIds.size > 0
-            ? allTeams.filter((t) => assignedIds.has(t.id))
-            : allTeams;
+      Promise.all([
+        projectId ? fetchProjectAssignableUsers(projectId).catch(() => []) : Promise.resolve([]),
+        fetchTeams().catch(() => []),
+        fetchProjects().catch(() => []),
+        fetchCurrentUser().catch(() => null),
+      ]).then(([users, allTeams, allProjects, currentUser]) => {
+        const resolvedUser = currentUser || authUser || null;
+        if (resolvedUser) {
+          setCurrentUserInfo({
+            id: resolvedUser.id,
+            fullName: resolvedUser.fullName,
+            email: resolvedUser.email,
+          });
+        }
 
-          if (roleTier < 3 && currentUser) {
-            const myTeams = scoped.filter(
-              (t) => t.leadId === currentUser.id || t.members.some((m) => m.userId === currentUser.id)
-            );
-            if (myTeams.length > 0) {
-              scoped = myTeams;
-              if (!defaultTeamId) setTeamId(myTeams[0].id);
-            }
+        const activeProj = allProjects.find((p) => p.id === projectId);
+        const assignedIds = new Set((activeProj?.assignedTeams || []).map((t) => t.id));
+        let scoped = assignedIds.size > 0
+          ? allTeams.filter((t) => assignedIds.has(t.id))
+          : allTeams;
+
+        let myTeams: Team[] = [];
+        if (roleTier < 3 && resolvedUser) {
+          myTeams = scoped.filter(
+            (t) => t.leadId === resolvedUser.id || t.members.some((m) => m.userId === resolvedUser.id)
+          );
+          if (myTeams.length > 0) {
+            scoped = myTeams;
+            if (!defaultTeamId) setTeamId(myTeams[0].id);
           }
-          setProjectTeamsList(scoped);
-        })
-        .catch(() => setProjectTeamsList([]));
+        }
+        setProjectTeamsList(scoped);
+
+        const isProjAuth =
+          isOrgAdmin ||
+          roleTier >= 3 ||
+          (resolvedUser && (activeProj?.projectManagerId === resolvedUser.id || activeProj?.reviewerId === resolvedUser.id));
+
+        if (!isProjAuth && roleTier < 2 && resolvedUser) {
+          // Tier 1 Employee: force self-assignment
+          setAssigneeId(resolvedUser.id);
+          setDueDate((prev) => {
+            if (prev) return prev;
+            const d = new Date();
+            d.setDate(d.getDate() + 7);
+            return d.toISOString().split('T')[0];
+          });
+          setAvailableUsers(users.filter((u) => u.id === resolvedUser.id));
+        } else if (!isProjAuth && roleTier === 2 && resolvedUser) {
+          // Tier 2 Team Lead: scope assignable users to their own team(s) + self
+          const allowedIds = new Set<string>([resolvedUser.id]);
+          for (const t of myTeams) {
+            if (t.leadId) allowedIds.add(t.leadId);
+            for (const m of t.members) allowedIds.add(m.userId);
+          }
+          setAvailableUsers(users.filter((u) => allowedIds.has(u.id)));
+        } else {
+          setAvailableUsers(users);
+        }
+      });
     }
-  }, [isOpen, projectId, defaultTeamId, roleTier]);
+  }, [isOpen, projectId, defaultTeamId, roleTier, isOrgAdmin, authUser]);
 
   if (!isOpen) return null;
 
@@ -263,19 +298,30 @@ export function CreateTicketModal({
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
                   <User className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
                   Assignee
+                  {isEmployee && (
+                    <span className="ml-auto inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                      <Lock className="h-3 w-3" /> Self-Only
+                    </span>
+                  )}
                 </label>
-                <select
-                  value={assigneeId}
-                  onChange={(e) => handleAssigneeChange(e.target.value)}
-                  className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 shadow-2xs"
-                >
-                  <option value="">Unassigned</option>
-                  {availableUsers.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.fullName} ({u.email})
-                    </option>
-                  ))}
-                </select>
+                {isEmployee ? (
+                  <div className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/80 text-xs font-medium text-slate-700 dark:text-slate-300 truncate">
+                    {currentUserInfo ? `${currentUserInfo.fullName} (Assigned to you)` : 'Assigned to you'}
+                  </div>
+                ) : (
+                  <select
+                    value={assigneeId}
+                    onChange={(e) => handleAssigneeChange(e.target.value)}
+                    className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 shadow-2xs"
+                  >
+                    <option value="">Unassigned</option>
+                    {availableUsers.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.fullName} ({u.email})
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
 
               <div>

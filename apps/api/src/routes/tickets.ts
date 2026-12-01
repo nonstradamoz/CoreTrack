@@ -111,6 +111,15 @@ function attachDisplayKeys<
 export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
   const app = fastify.withTypeProvider<ZodTypeProvider>();
 
+  async function isUserInCallerTeams(callerId: string, targetUserId: string): Promise<boolean> {
+    if (callerId === targetUserId) return true;
+    const callerTeams = await getUserTeamIds(callerId);
+    if (callerTeams.length === 0) return false;
+    const targetTeams = await getUserTeamIds(targetUserId);
+    const callerTeamSet = new Set(callerTeams);
+    return targetTeams.some((tid) => callerTeamSet.has(tid));
+  }
+
   async function syncMilestoneStatus(milestoneId: string | null | undefined, actorUserId?: string) {
     if (!milestoneId) return;
     const milestone = await db.query.projectMilestones.findFirst({
@@ -375,9 +384,48 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
       const projectKey = projectRecord?.key ?? 'TASK';
       const ticketKey = `${projectKey}-${nextNum}`;
 
+      const callerTierInfo = user
+        ? await getUserRoleTier(user.id, projectKey)
+        : { tier: 5, roleName: 'Super Admin' };
+
+      const isProjectAuthority =
+        callerTierInfo.tier >= 3 ||
+        (user ? (projectRecord?.projectManagerId === user.id || projectRecord?.reviewerId === user.id) : false);
+
+      // Hierarchy-Based Task Assignment Enforcement on Creation:
+      // 1. Tier 1 (Employees) cannot create tasks for other users and are force-assigned to themselves.
+      // 2. Tier 2 (Team Leads) can only assign tasks to members of their own team(s) (or themselves).
+      // 3. Tier 3+ (Manager, Admin, Super Admin) can assign to anyone in the project or leave unassigned.
+      let resolvedAssigneeId: string | undefined = input.assigneeId;
+      if (user) {
+        if (callerTierInfo.tier < 2) {
+          if (input.assigneeId && input.assigneeId !== user.id) {
+            return reply.status(403).send({
+              type: 'https://errors.coretrack.internal/forbidden',
+              title: 'Assignment Prohibited',
+              status: 403,
+              error: 'HIERARCHY_ASSIGNMENT_PROHIBITED',
+              message: 'Access Denied: Employees cannot create or assign tasks for other users. Tasks you create are assigned to you.',
+            });
+          }
+          resolvedAssigneeId = user.id;
+        } else if (callerTierInfo.tier === 2 && !isProjectAuthority && resolvedAssigneeId) {
+          const sameTeam = await isUserInCallerTeams(user.id, resolvedAssigneeId);
+          if (!sameTeam) {
+            return reply.status(403).send({
+              type: 'https://errors.coretrack.internal/forbidden',
+              title: 'Assignment Prohibited',
+              status: 403,
+              error: 'TEAM_SCOPE_ASSIGNMENT_PROHIBITED',
+              message: 'Access Denied: Team Leads can only assign tasks to members of their own team(s).',
+            });
+          }
+        }
+      }
+
       // Validate assignee belongs to the project (user-based or team-based)
-      if (input.assigneeId) {
-        const isAssigned = await isUserAssignedToProject(input.assigneeId, input.projectId);
+      if (resolvedAssigneeId) {
+        const isAssigned = await isUserAssignedToProject(resolvedAssigneeId, input.projectId);
         if (!isAssigned) {
           return reply.status(400).send({
             error: 'Assigned user is not assigned to this project or its teams.',
@@ -393,7 +441,7 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
       // Smart Auto-Default Deadline Policy:
       // Each and every assigned task must have a deadline.
       let finalDueDate = input.dueDate ? new Date(input.dueDate) : undefined;
-      if (!finalDueDate && input.assigneeId) {
+      if (!finalDueDate && resolvedAssigneeId) {
         if (input.sprintId) {
           const sprint = await db.query.sprints.findFirst({
             where: eq(sprints.id, input.sprintId),
@@ -404,18 +452,10 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
         }
       }
 
-      const callerTierInfo = user
-        ? await getUserRoleTier(user.id, projectKey)
-        : { tier: 5, roleName: 'Super Admin' };
-
       // Resolve teamId for team-scoped task isolation
       let resolvedTeamId: string | null = input.teamId ?? null;
       if (user) {
         const userTeamIds = await getUserTeamIds(user.id);
-        const isProjectAuthority =
-          callerTierInfo.tier >= 3 ||
-          projectRecord?.projectManagerId === user.id ||
-          projectRecord?.reviewerId === user.id;
 
         if (resolvedTeamId) {
           if (!isProjectAuthority && !userTeamIds.includes(resolvedTeamId)) {
@@ -453,9 +493,9 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
           parentId: input.parentId,
           sprintId: input.sprintId,
           milestoneId: input.milestoneId ?? null,
-          assigneeId: input.assigneeId,
-          assignedByUserId: input.assigneeId ? (user?.id || null) : null,
-          assignedByRoleTier: input.assigneeId ? callerTierInfo.tier : 1,
+          assigneeId: resolvedAssigneeId,
+          assignedByUserId: resolvedAssigneeId ? (user?.id || null) : null,
+          assignedByRoleTier: resolvedAssigneeId ? callerTierInfo.tier : 1,
           storyPoints: input.storyPoints,
           estimatedHours: input.estimatedHours?.toString(),
           dueDate: finalDueDate,
@@ -493,7 +533,7 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
         .where(eq(projects.id, input.projectId));
 
       // Auto-advance project from NOT_STARTED → IN_PROGRESS when a task is assigned
-      if (input.assigneeId && projectRecord && projectRecord.status === 'NOT_STARTED') {
+      if (resolvedAssigneeId && projectRecord && projectRecord.status === 'NOT_STARTED') {
         await db
           .update(projects)
           .set({ status: 'IN_PROGRESS', updatedAt: new Date() })
@@ -512,9 +552,9 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
       });
 
       // Notification Email: If task is assigned, dispatch assignment email to employee
-      if (input.assigneeId) {
+      if (resolvedAssigneeId) {
         db.query.users
-          .findFirst({ where: eq(users.id, input.assigneeId) })
+          .findFirst({ where: eq(users.id, resolvedAssigneeId) })
           .then((assigneeUser) => {
             if (assigneeUser && projectRecord) {
               sendTaskAssignedNotification({
@@ -618,13 +658,25 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
       }
 
       // Assignment Authority & Task Editing Guard:
-      // Regular employees (Tier 1) can only edit, change status, priority, or deadline on tasks assigned to themselves.
+      // Regular employees (Tier 1) can only edit, change status, priority, or deadline on tasks assigned to themselves,
+      // and cannot change the Assignee field at all (even on unassigned tasks).
       if (callerTierInfo.tier < 2) {
         if (!user) {
           return reply.status(401).send({ error: 'Authentication required' });
         }
 
-        // Case 1: Task is assigned to someone else
+        // Case 1: Employees cannot change task assignment at all (including claiming or unassigning)
+        if (updates.assigneeId !== undefined && updates.assigneeId !== existing.assigneeId) {
+          return reply.status(403).send({
+            type: 'https://errors.coretrack.internal/forbidden',
+            title: 'Assignment Prohibited',
+            status: 403,
+            error: 'REASSIGNMENT_PROHIBITED',
+            message: 'Access Denied: Employees cannot change task assignment. Only higher authorities (Team Lead and above) can assign or reassign tasks.',
+          });
+        }
+
+        // Case 2: Task is assigned to someone else
         if (existing.assigneeId && existing.assigneeId !== user.id) {
           return reply.status(403).send({
             type: 'https://errors.coretrack.internal/forbidden',
@@ -635,30 +687,33 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
           });
         }
 
-        // Case 2: Task is unassigned - employee can only update if they are the reporter or self-assigning
+        // Case 3: Task is unassigned - employee can only update if they are the reporter
         if (!existing.assigneeId) {
-          const isSelfAssigning = updates.assigneeId === user.id;
           const isReporter = existing.reporterId === user.id;
-          if (!isSelfAssigning && !isReporter) {
+          if (!isReporter) {
             return reply.status(403).send({
               type: 'https://errors.coretrack.internal/forbidden',
               title: 'Task Editing Prohibited',
               status: 403,
               error: 'ASSIGNED_PERSON_ONLY',
-              message: 'Access Denied: Unassigned tasks can only be edited by their creator, higher authorities, or by claiming/assigning the task to yourself.',
+              message: 'Access Denied: Unassigned tasks can only be edited by their creator or higher authorities.',
             });
           }
         }
-
-        // Case 3: Employee cannot reassign tasks to other users
-        if (updates.assigneeId !== undefined && updates.assigneeId !== null && updates.assigneeId !== user.id) {
-          return reply.status(403).send({
-            type: 'https://errors.coretrack.internal/forbidden',
-            title: 'Reassignment Prohibited',
-            status: 403,
-            error: 'REASSIGNMENT_PROHIBITED',
-            message: 'Access Denied: Employees cannot reassign tasks to other members. Only higher authorities can assign tasks to others.',
-          });
+      } else if (callerTierInfo.tier === 2 && user && updates.assigneeId !== undefined && updates.assigneeId !== null && updates.assigneeId !== existing.assigneeId) {
+        const proj = await db.query.projects.findFirst({ where: eq(projects.id, existing.projectId) });
+        const isProjAuth = proj?.projectManagerId === user.id || proj?.reviewerId === user.id;
+        if (!isProjAuth) {
+          const sameTeam = await isUserInCallerTeams(user.id, updates.assigneeId);
+          if (!sameTeam) {
+            return reply.status(403).send({
+              type: 'https://errors.coretrack.internal/forbidden',
+              title: 'Assignment Prohibited',
+              status: 403,
+              error: 'TEAM_SCOPE_ASSIGNMENT_PROHIBITED',
+              message: 'Access Denied: Team Leads can only assign tasks to members of their own team(s).',
+            });
+          }
         }
       }
 
@@ -998,13 +1053,24 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
           });
         }
 
-        if (assigneeId !== undefined && assigneeId !== user.id) {
+        if (assigneeId !== undefined) {
           return reply.status(403).send({
             type: 'https://errors.coretrack.internal/forbidden',
             title: 'Reassignment Prohibited',
             status: 403,
             error: 'REASSIGNMENT_PROHIBITED',
-            message: 'Access Denied: Employees cannot reassign tasks to other members.',
+            message: 'Access Denied: Employees cannot change task assignment.',
+          });
+        }
+      } else if (callerTierInfo.tier === 2 && user && assigneeId) {
+        const sameTeam = await isUserInCallerTeams(user.id, assigneeId);
+        if (!sameTeam) {
+          return reply.status(403).send({
+            type: 'https://errors.coretrack.internal/forbidden',
+            title: 'Assignment Prohibited',
+            status: 403,
+            error: 'TEAM_SCOPE_ASSIGNMENT_PROHIBITED',
+            message: 'Access Denied: Team Leads can only assign tasks to members of their own team(s).',
           });
         }
       }

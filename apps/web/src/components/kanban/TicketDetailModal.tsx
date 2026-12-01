@@ -20,6 +20,7 @@ import {
   submitApprovalDecision,
   fetchTicketVcsLinks,
   fetchProjects,
+  fetchTeams,
   searchProjectTasks,
   syncProjectGithub,
   TicketDependency,
@@ -177,6 +178,35 @@ export function TicketDetailModal({ ticket, onClose }: TicketDetailModalProps) {
     queryFn: () => (ticket?.projectId ? fetchProjectAssignableUsers(ticket.projectId) : Promise.resolve([])),
     enabled: !!ticket?.projectId,
   });
+
+  const { data: teamsList = [] } = useQuery({
+    queryKey: ['teams'],
+    queryFn: fetchTeams,
+    enabled: !!ticket && roleTier === 2,
+  });
+
+  const { data: projectsListForScope = [] } = useQuery({
+    queryKey: ['projects'],
+    queryFn: fetchProjects,
+    enabled: !!ticket && roleTier === 2,
+  });
+
+  const scopedAssignableUsers = React.useMemo(() => {
+    if (roleTier !== 2 || !user?.id || !ticket) return availableUsers;
+    const proj = projectsListForScope.find((p) => p.id === ticket.projectId);
+    if (proj && (proj.projectManagerId === user.id || proj.reviewerId === user.id)) {
+      return availableUsers;
+    }
+    const allowedIds = new Set<string>([user.id]);
+    for (const t of teamsList) {
+      const isMemberOrLead = t.leadId === user.id || t.members.some((m) => m.userId === user.id);
+      if (isMemberOrLead) {
+        if (t.leadId) allowedIds.add(t.leadId);
+        for (const m of t.members) allowedIds.add(m.userId);
+      }
+    }
+    return availableUsers.filter((u) => allowedIds.has(u.id));
+  }, [availableUsers, roleTier, user?.id, ticket, projectsListForScope, teamsList]);
 
   const assigneeMutation = useMutation({
     mutationFn: (newAssigneeId: string | null) => {
@@ -1332,21 +1362,21 @@ export function TicketDetailModal({ ticket, onClose }: TicketDetailModalProps) {
               <select
                 value={ticket.assigneeId || ''}
                 onChange={(e) => assigneeMutation.mutate(e.target.value || null)}
-                disabled={(!isHigherAuthority && ticket.assigneeId !== null) || assigneeMutation.isPending}
-                title={!isHigherAuthority && ticket.assigneeId !== null ? 'Only higher authorities can reassign tasks' : undefined}
+                disabled={!isHigherAuthority || assigneeMutation.isPending}
+                title={!isHigherAuthority ? 'Only Team Leads and higher authorities can assign or reassign tasks' : undefined}
                 className={`w-full px-2.5 py-1.5 rounded-lg border text-xs font-semibold focus:outline-none shadow-2xs ${
-                  !isHigherAuthority && ticket.assigneeId !== null
+                  !isHigherAuthority
                     ? 'border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed'
                     : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:border-blue-600 cursor-pointer'
                 }`}
               >
                 <option value="">Unassigned</option>
-                {ticket?.assignee && !availableUsers.some((u) => u.id === ticket.assignee?.id) && (
+                {ticket?.assignee && !scopedAssignableUsers.some((u) => u.id === ticket.assignee?.id) && (
                   <option key={ticket.assignee.id} value={ticket.assignee.id}>
                     {ticket.assignee.fullName} ({ticket.assignee.email})
                   </option>
                 )}
-                {availableUsers.map((u) => (
+                {scopedAssignableUsers.map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.fullName} ({u.email})
                   </option>
