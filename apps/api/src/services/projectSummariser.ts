@@ -168,15 +168,33 @@ async function generateAiNarrative(
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { temperature: 0.3, maxOutputTokens: 260 },
+            generationConfig: {
+              temperature: 0.3,
+              maxOutputTokens: 512,
+              thinkingConfig: { thinkingBudget: 0 },
+            },
           }),
         }
       );
-      if (!res.ok) return null;
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => '');
+        console.warn(`[ProjectSummariser] Gemini API error (${res.status}):`, errBody);
+        return null;
+      }
       const data = (await res.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        candidates?: Array<{
+          content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+        }>;
       };
-      const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+      const parts = data.candidates?.[0]?.content?.parts || [];
+      const text = parts
+        .filter((p) => !p.thought && p.text)
+        .map((p) => p.text)
+        .join('')
+        .trim();
+      if (!text) {
+        console.warn('[ProjectSummariser] Gemini returned empty narrative:', JSON.stringify(data));
+      }
       return text || null;
     }
 
@@ -197,16 +215,21 @@ async function generateAiNarrative(
           { role: 'user', content: prompt },
         ],
         temperature: 0.3,
-        max_tokens: 260,
+        max_tokens: 512,
       }),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => '');
+      console.warn(`[ProjectSummariser] OpenAI API error (${res.status}):`, errBody);
+      return null;
+    }
     const data = (await res.json()) as {
       choices?: Array<{ message?: { content?: string } }>;
     };
     const text = data.choices?.[0]?.message?.content?.trim();
     return text || null;
-  } catch {
+  } catch (err) {
+    console.warn('[ProjectSummariser] AI narrative generation error:', err);
     return null;
   }
 }
