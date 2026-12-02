@@ -55,6 +55,28 @@ async function ensureSchemaColumns() {
     CREATE INDEX IF NOT EXISTS idx_email_logs_type_recipient ON email_notification_logs (notification_type, recipient_email);
     CREATE INDEX IF NOT EXISTS idx_email_logs_ticket ON email_notification_logs (ticket_id);
     CREATE INDEX IF NOT EXISTS idx_email_logs_project ON email_notification_logs (project_id);
+    ALTER TABLE users
+      ADD COLUMN IF NOT EXISTS whatsapp_phone varchar(30),
+      ADD COLUMN IF NOT EXISTS whatsapp_notifications_enabled boolean NOT NULL DEFAULT true;
+    CREATE TABLE IF NOT EXISTS whatsapp_notification_logs (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      recipient_phone varchar(30) NOT NULL,
+      recipient_name varchar(150),
+      recipient_user_id uuid REFERENCES users(id) ON DELETE SET NULL,
+      template_name varchar(120),
+      message_preview text,
+      notification_type varchar(50) NOT NULL,
+      ticket_id uuid REFERENCES tickets(id) ON DELETE SET NULL,
+      project_id uuid REFERENCES projects(id) ON DELETE SET NULL,
+      provider varchar(50) NOT NULL DEFAULT 'META_CLOUD_API',
+      provider_message_id varchar(150),
+      status varchar(20) NOT NULL DEFAULT 'SENT',
+      error_message text,
+      sent_at timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS idx_whatsapp_logs_type_recipient ON whatsapp_notification_logs (notification_type, recipient_phone);
+    CREATE INDEX IF NOT EXISTS idx_whatsapp_logs_ticket ON whatsapp_notification_logs (ticket_id);
+    CREATE INDEX IF NOT EXISTS idx_whatsapp_logs_project ON whatsapp_notification_logs (project_id);
   `);
 }
 
