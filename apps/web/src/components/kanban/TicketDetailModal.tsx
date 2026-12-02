@@ -104,6 +104,12 @@ export function TicketDetailModal({ ticket, onClose }: TicketDetailModalProps) {
   // Tasks assigned by higher authorities cannot be deleted.
   const isAssigned = Boolean(ticket?.assigneeId);
   const assignerTier = ticket?.assignedByRoleTier || ticket?.dueDateSetByRoleTier || 1;
+  const headingAuthorityTier = Math.max(
+    ticket?.assignedByRoleTier || 1,
+    ticket?.dueDateSetByRoleTier || 1
+  );
+  const isTitleLocked = Boolean(headingAuthorityTier > 1 && roleTier < headingAuthorityTier);
+  const canEditTitle = canEditTask && !isTitleLocked;
   const isAssignedByHigherAuthority = Boolean(
     isAssigned &&
     assignerTier > 1 &&
@@ -716,7 +722,7 @@ export function TicketDetailModal({ ticket, onClose }: TicketDetailModalProps) {
                   <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100 leading-snug">
                     {ticket.title}
                   </h2>
-                  {canEditTask && (
+                  {canEditTitle ? (
                     <button
                       type="button"
                       onClick={() => {
@@ -728,6 +734,16 @@ export function TicketDetailModal({ ticket, onClose }: TicketDetailModalProps) {
                     >
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
+                  ) : (
+                    canEditTask &&
+                    isTitleLocked && (
+                      <span
+                        title="Task heading created by a higher authority cannot be edited"
+                        className="p-1.5 text-slate-400 shrink-0"
+                      >
+                        <Lock className="h-3.5 w-3.5" />
+                      </span>
+                    )
                   )}
                 </div>
               )}

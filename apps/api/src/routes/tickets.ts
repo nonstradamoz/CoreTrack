@@ -750,6 +750,28 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
         }
       }
 
+      // Immutable Task Heading Policy:
+      // Tasks created by a higher authority cannot have their title/heading edited by lower-tier roles.
+      if (updates.title !== undefined && updates.title.trim() !== existing.title.trim()) {
+        const creatorTierInfo = existing.reporterId
+          ? await getUserRoleTier(existing.reporterId, projectKey)
+          : { tier: 1 };
+        const headingAuthorityTier = Math.max(
+          creatorTierInfo.tier,
+          existing.assignedByRoleTier || 1,
+          existing.dueDateSetByRoleTier || 1
+        );
+        if (callerTierInfo.tier < headingAuthorityTier) {
+          return reply.status(403).send({
+            type: 'https://errors.coretrack.internal/forbidden',
+            title: 'Immutable Task Heading',
+            status: 403,
+            error: 'IMMUTABLE_TITLE',
+            message: `Task heading cannot be edited: This task was created by a higher authority and cannot be modified by your role (${callerTierInfo.roleName}).`,
+          });
+        }
+      }
+
       // Immutable Deadline Policy:
       // If user is attempting to modify or clear an existing deadline that was set by a higher authority:
       if (updates.dueDate !== undefined && existing.dueDate) {
