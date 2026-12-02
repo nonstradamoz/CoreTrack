@@ -15,6 +15,10 @@ import {
   fetchEmailNotificationLogs,
   clearEmailNotificationLogs,
   fetchEmailProviders,
+  fetchWhatsAppProviders,
+  fetchWhatsAppLogs,
+  clearWhatsAppLogs,
+  sendTestWhatsApp,
   fetchSchedulerStatus,
   updateSchedulerStatus,
   AutomationRule,
@@ -166,6 +170,37 @@ export default function AutomationPage() {
     queryKey: ['emailProviders'],
     queryFn: fetchEmailProviders,
     enabled: canAutomationAccess,
+  });
+
+  const { data: whatsappStatus } = useQuery({
+    queryKey: ['whatsappProviders'],
+    queryFn: fetchWhatsAppProviders,
+    enabled: canAutomationAccess,
+  });
+
+  const { data: whatsappLogs = [], refetch: refetchWaLogs } = useQuery({
+    queryKey: ['whatsappNotificationLogs'],
+    queryFn: () => fetchWhatsAppLogs(50),
+    enabled: canAutomationAccess,
+  });
+
+  const [testWaPhone, setTestWaPhone] = useState('');
+  const [testWaFeedback, setTestWaFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const testWaMutation = useMutation({
+    mutationFn: (phone: string) => sendTestWhatsApp(phone),
+    onSuccess: (res) => {
+      setTestWaFeedback({ type: 'ok', text: res.message || 'Test WhatsApp dispatched.' });
+      refetchWaLogs();
+    },
+    onError: (err: Error) => {
+      setTestWaFeedback({ type: 'err', text: err.message || 'Failed to send test WhatsApp.' });
+    },
+  });
+
+  const clearWaLogsMutation = useMutation({
+    mutationFn: clearWhatsAppLogs,
+    onSuccess: () => refetchWaLogs(),
   });
 
   const { data: schedulerStatus } = useQuery({
@@ -859,6 +894,88 @@ export default function AutomationPage() {
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   Auto-failover enabled
                 </span>
+              )}
+            </div>
+          )}
+
+          {/* Meta WhatsApp Cloud API Status & Test */}
+          {whatsappStatus && (
+            <div className="px-4 py-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="font-semibold text-slate-700 dark:text-slate-200">
+                    WhatsApp (Meta Cloud API):
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded font-mono text-[11px] font-medium border ${
+                      whatsappStatus.configured
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300'
+                        : 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-300'
+                    }`}
+                  >
+                    {whatsappStatus.configured ? 'CONNECTED' : whatsappStatus.enabled ? 'MISSING CREDENTIALS' : 'DISABLED'}
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[11px] font-mono text-slate-600 dark:text-slate-300">
+                    Mode: {whatsappStatus.mode}
+                  </span>
+                  {whatsappStatus.phoneNumberIdMasked && (
+                    <span className="text-[11px] font-mono text-slate-400">
+                      ID {whatsappStatus.phoneNumberIdMasked}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    type="tel"
+                    placeholder="+919876543210"
+                    value={testWaPhone}
+                    onChange={(e) => setTestWaPhone(e.target.value)}
+                    className={`${inputCls} w-40`}
+                  />
+                  <button
+                    type="button"
+                    disabled={!testWaPhone.trim() || testWaMutation.isPending}
+                    onClick={() => {
+                      setTestWaFeedback(null);
+                      testWaMutation.mutate(testWaPhone.trim());
+                    }}
+                    className={btnSecondary}
+                  >
+                    {testWaMutation.isPending ? 'Sending…' : 'Send Test'}
+                  </button>
+                </div>
+              </div>
+              {testWaFeedback && (
+                <p className={`text-xs font-medium ${testWaFeedback.type === 'ok' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                  {testWaFeedback.text}
+                </p>
+              )}
+              {whatsappLogs.length > 0 && (
+                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] text-slate-500">
+                    <span>Recent WhatsApp Dispatches ({whatsappLogs.length})</span>
+                    <button
+                      type="button"
+                      onClick={() => clearWaLogsMutation.mutate()}
+                      className="text-rose-600 hover:underline cursor-pointer"
+                    >
+                      Clear WhatsApp Logs
+                    </button>
+                  </div>
+                  <div className="max-h-36 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 text-[11px]">
+                    {whatsappLogs.slice(0, 10).map((wl) => (
+                      <div key={wl.id} className="py-1.5 flex items-center justify-between gap-2">
+                        <span className="font-mono text-slate-700 dark:text-slate-300 truncate">
+                          {wl.recipientPhone} · {wl.notificationType}
+                        </span>
+                        <span className={wl.status === 'SENT' ? 'text-emerald-600 font-semibold' : 'text-rose-600 font-semibold'}>
+                          {wl.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               )}
             </div>
           )}

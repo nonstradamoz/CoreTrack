@@ -372,7 +372,7 @@ export function ChatWorkspace({ compact = false }: { compact?: boolean }) {
       }`}
     >
       {/* ── LEFT SIDEBAR: CHANNELS & DMs ────────────────────────────────────── */}
-      <aside className={`${compact ? 'w-56' : 'w-full md:w-68'} shrink-0 border-r border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 flex flex-col ${mobileView === 'MESSAGES' ? 'hidden md:flex' : 'flex'}`}>
+      <aside className={`${compact ? 'w-full md:w-56' : 'w-full md:w-72'} shrink-0 border-r border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 flex flex-col ${mobileView === 'MESSAGES' ? 'hidden md:flex' : 'flex'}`}>
         <div className="p-3 border-b border-slate-200 dark:border-slate-800 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
@@ -996,7 +996,7 @@ export function ChatWorkspace({ compact = false }: { compact?: boolean }) {
 
       {/* ── RIGHT PANEL: THREADED REPLIES ──────────────────────────────────── */}
       {activeThreadParent && (
-        <aside className="w-76 shrink-0 border-l border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/30 flex flex-col">
+        <aside className="w-80 shrink-0 border-l border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/30 flex flex-col">
           <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
             <span className="text-xs font-bold text-slate-900 dark:text-slate-100">Thread</span>
             <button

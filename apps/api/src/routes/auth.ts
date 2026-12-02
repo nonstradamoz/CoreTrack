@@ -32,6 +32,7 @@ import {
 import { hashPassword, verifyPassword, validatePasswordPolicy } from '../auth/password.js';
 import { signAuthToken } from '../auth/jwt.js';
 import { sendDirectOrBroadcastEmail, getAppUrl } from '../services/email.js';
+import { normalizeWhatsAppPhone } from '../services/whatsapp.js';
 
 function escapeHtml(str: string): string {
   return str
@@ -102,7 +103,13 @@ export const authRoutes: FastifyPluginAsync = async (fastify) => {
         getUserRoleTier(user.id, projectKey),
         db.query.users.findFirst({
           where: eq(users.id, user.id),
-          columns: { designation: true, mustChangePassword: true, passwordHash: true },
+          columns: {
+            designation: true,
+            mustChangePassword: true,
+            passwordHash: true,
+            whatsappPhone: true,
+            whatsappNotificationsEnabled: true,
+          },
         }),
       ]);
 
@@ -112,6 +119,8 @@ export const authRoutes: FastifyPluginAsync = async (fastify) => {
           email: user.email,
           fullName: user.fullName,
           designation: dbUserFlags?.designation || null,
+          whatsappPhone: dbUserFlags?.whatsappPhone || null,
+          whatsappNotificationsEnabled: dbUserFlags?.whatsappNotificationsEnabled ?? true,
           userType: user.userType,
           globalPermissions: user.globalPermissions.toString(),
           effectivePermissions: permissions.toString(),
@@ -283,6 +292,8 @@ export const authRoutes: FastifyPluginAsync = async (fastify) => {
             email: dbUser.email,
             fullName: dbUser.fullName,
             designation: dbUser.designation || null,
+            whatsappPhone: dbUser.whatsappPhone || null,
+            whatsappNotificationsEnabled: dbUser.whatsappNotificationsEnabled ?? true,
             userType: dbUser.userType,
             status: dbUser.status,
             roleName: tierInfo.roleName || 'Member',
@@ -313,6 +324,60 @@ export const authRoutes: FastifyPluginAsync = async (fastify) => {
     }
   );
 
+  // 1c. Update Current User's WhatsApp Notification Settings
+  app.patch(
+    '/me/whatsapp',
+    {
+      schema: {
+        description: 'Update current user WhatsApp phone number (E.164) and notification opt-in preference',
+        tags: ['Authentication & IAM'],
+        body: z.object({
+          whatsappPhone: z.string().max(30).optional().nullable(),
+          whatsappNotificationsEnabled: z.boolean().optional(),
+        }),
+      },
+    },
+    async (request, reply) => {
+      const caller = await getCurrentUser(request);
+      if (!caller) {
+        return reply.status(401).send({ error: 'Authentication required' });
+      }
+
+      const { whatsappPhone, whatsappNotificationsEnabled } = request.body;
+      const updates: Record<string, any> = { updatedAt: new Date() };
+
+      if (whatsappPhone !== undefined) {
+        if (whatsappPhone && whatsappPhone.trim()) {
+          const normalized = normalizeWhatsAppPhone(whatsappPhone);
+          if (!normalized) {
+            return reply.status(400).send({
+              error: 'Invalid WhatsApp phone number. Use E.164 format (e.g., +919876543210).',
+            });
+          }
+          updates.whatsappPhone = normalized;
+        } else {
+          updates.whatsappPhone = null;
+        }
+      }
+
+      if (whatsappNotificationsEnabled !== undefined) {
+        updates.whatsappNotificationsEnabled = whatsappNotificationsEnabled;
+      }
+
+      const [updated] = await db
+        .update(users)
+        .set(updates)
+        .where(eq(users.id, caller.id))
+        .returning({
+          id: users.id,
+          whatsappPhone: users.whatsappPhone,
+          whatsappNotificationsEnabled: users.whatsappNotificationsEnabled,
+        });
+
+      return reply.send({ data: updated });
+    }
+  );
+
   // 2. List Available Users and Roles Directory
   app.get(
     '/users',
@@ -332,6 +397,8 @@ export const authRoutes: FastifyPluginAsync = async (fastify) => {
             email: u.email,
             fullName: u.fullName,
             designation: u.designation || null,
+            whatsappPhone: u.whatsappPhone || null,
+            whatsappNotificationsEnabled: u.whatsappNotificationsEnabled ?? true,
             userType: u.userType,
             status: u.status,
             globalPermissions: u.globalPermissions.toString(),
@@ -356,6 +423,8 @@ export const authRoutes: FastifyPluginAsync = async (fastify) => {
           email: z.string().email(),
           password: z.string().min(8),
           designation: z.string().max(120).optional().nullable(),
+          whatsappPhone: z.string().max(30).optional().nullable(),
+          whatsappNotificationsEnabled: z.boolean().optional(),
           role: z.enum(['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'TEAM_LEAD', 'EMPLOYEE']).default('EMPLOYEE'),
           userType: z.enum(['INTERNAL_EMPLOYEE', 'EXTERNAL_GUEST']).default('INTERNAL_EMPLOYEE'),
           status: z.enum(['ACTIVE', 'INACTIVE']).default('ACTIVE'),
@@ -385,6 +454,8 @@ export const authRoutes: FastifyPluginAsync = async (fastify) => {
         email,
         password,
         designation,
+        whatsappPhone,
+        whatsappNotificationsEnabled,
         role,
         userType,
         status,
@@ -412,6 +483,13 @@ export const authRoutes: FastifyPluginAsync = async (fastify) => {
         });
       }
 
+      const normalizedWhatsapp = whatsappPhone?.trim() ? normalizeWhatsAppPhone(whatsappPhone) : null;
+      if (whatsappPhone?.trim() && !normalizedWhatsapp) {
+        return reply.status(400).send({
+          error: 'Invalid WhatsApp phone number. Use E.164 format (e.g., +919876543210).',
+        });
+      }
+
       // Compute global permissions from selected role & hash password
       const globalPermissions = getPermissionsFromRole(role);
       const passwordHash = await hashPassword(password);
@@ -422,6 +500,8 @@ export const authRoutes: FastifyPluginAsync = async (fastify) => {
           fullName: fullName.trim(),
           email: normalizedEmail,
           designation: designation?.trim() || null,
+          whatsappPhone: normalizedWhatsapp,
+          whatsappNotificationsEnabled: whatsappNotificationsEnabled ?? true,
           userType,
           status,
           passwordHash,
@@ -512,6 +592,8 @@ export const authRoutes: FastifyPluginAsync = async (fastify) => {
         body: z.object({
           fullName: z.string().min(2).max(150).optional(),
           designation: z.string().max(120).optional().nullable(),
+          whatsappPhone: z.string().max(30).optional().nullable(),
+          whatsappNotificationsEnabled: z.boolean().optional(),
           role: z.enum(['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'TEAM_LEAD', 'EMPLOYEE']).optional(),
           userType: z.enum(['INTERNAL_EMPLOYEE', 'EXTERNAL_GUEST']).optional(),
           status: z.enum(['ACTIVE', 'INACTIVE']).optional(),
@@ -540,11 +622,27 @@ export const authRoutes: FastifyPluginAsync = async (fastify) => {
         return reply.status(404).send({ error: 'User not found' });
       }
 
-      const { fullName, designation, role, userType, status, password } = request.body;
+      const { fullName, designation, whatsappPhone, whatsappNotificationsEnabled, role, userType, status, password } = request.body;
       const updates: Record<string, any> = {};
 
       if (fullName) updates.fullName = fullName.trim();
       if (designation !== undefined) updates.designation = designation?.trim() || null;
+      if (whatsappPhone !== undefined) {
+        if (whatsappPhone && whatsappPhone.trim()) {
+          const normalized = normalizeWhatsAppPhone(whatsappPhone);
+          if (!normalized) {
+            return reply.status(400).send({
+              error: 'Invalid WhatsApp phone number. Use E.164 format (e.g., +919876543210).',
+            });
+          }
+          updates.whatsappPhone = normalized;
+        } else {
+          updates.whatsappPhone = null;
+        }
+      }
+      if (whatsappNotificationsEnabled !== undefined) {
+        updates.whatsappNotificationsEnabled = whatsappNotificationsEnabled;
+      }
       if (userType) updates.userType = userType;
       if (status) updates.status = status;
       if (role) updates.globalPermissions = getPermissionsFromRole(role);
@@ -574,6 +672,8 @@ export const authRoutes: FastifyPluginAsync = async (fastify) => {
           email: updated.email,
           fullName: updated.fullName,
           designation: updated.designation || null,
+          whatsappPhone: updated.whatsappPhone || null,
+          whatsappNotificationsEnabled: updated.whatsappNotificationsEnabled ?? true,
           userType: updated.userType,
           status: updated.status,
           globalPermissions: updated.globalPermissions.toString(),

@@ -5,6 +5,7 @@ import { db, roles, projectMembers, projects, users, eq, and, sql } from '@coret
 import { Permissions, PERMISSION_DEFINITIONS, hasPermission } from '@coretrack/shared';
 import { getCurrentUser, getEffectiveUserPermissions, getUserRoleTier } from '../auth/auth.js';
 import { sendProjectAssignedNotification } from '../services/email.js';
+import { sendProjectAssignedWhatsApp } from '../services/whatsapp.js';
 
 export const roleRoutes: FastifyPluginAsync = async (fastify) => {
   const app = fastify.withTypeProvider<ZodTypeProvider>();
@@ -415,6 +416,23 @@ export const roleRoutes: FastifyPluginAsync = async (fastify) => {
               roleName: targetRole?.name || 'Member',
               assignedByName: callerUser?.fullName || 'Administrator',
             }).catch((err) => console.warn('[Email] Project allocation notification error:', err));
+
+            sendProjectAssignedWhatsApp({
+              recipient: {
+                id: memberUser.id,
+                fullName: memberUser.fullName,
+                whatsappPhone: memberUser.whatsappPhone,
+                whatsappNotificationsEnabled: memberUser.whatsappNotificationsEnabled,
+              },
+              project: {
+                id: project.id,
+                key: project.key,
+                name: project.name,
+                deadline: project.deadline,
+              },
+              roleName: targetRole?.name || 'Member',
+              assignedByName: callerUser?.fullName || 'Administrator',
+            }).catch((err) => console.warn('[WhatsApp] Project allocation notification error:', err));
           }
         })
         .catch(() => {});

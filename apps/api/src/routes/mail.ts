@@ -10,6 +10,7 @@ import {
   projectMembers,
   departments,
   emailNotificationLogs,
+  whatsappNotificationLogs,
   tickets,
   eq,
   desc,
@@ -30,6 +31,11 @@ import {
   sendDirectOrBroadcastEmail,
   sendEmailNotification,
 } from '../services/email.js';
+import {
+  getWhatsAppProviderStatus,
+  sendDirectOrBroadcastWhatsApp,
+  normalizeWhatsAppPhone,
+} from '../services/whatsapp.js';
 
 export const mailRoutes: FastifyPluginAsync = async (fastify) => {
   const app = fastify.withTypeProvider<ZodTypeProvider>();
@@ -102,6 +108,7 @@ export const mailRoutes: FastifyPluginAsync = async (fastify) => {
       return reply.send({
         data: {
           ...providerStatus,
+          whatsapp: getWhatsAppProviderStatus(),
           telemetry: {
             totalDispatched,
             totalSent,
@@ -223,6 +230,8 @@ export const mailRoutes: FastifyPluginAsync = async (fastify) => {
           ctaText: z.string().optional(),
           ctaUrl: z.string().optional(),
           preferredProvider: z.enum(['RESEND', 'MAILJET', 'BREVO']).optional(),
+          channel: z.enum(['EMAIL', 'WHATSAPP', 'BOTH']).default('EMAIL'),
+          customPhones: z.string().optional(),
         }),
       },
     },
@@ -234,6 +243,7 @@ export const mailRoutes: FastifyPluginAsync = async (fastify) => {
         recipientType,
         recipientUserIds = [],
         customEmails,
+        customPhones,
         projectId,
         ticketId,
         subject,
@@ -244,10 +254,17 @@ export const mailRoutes: FastifyPluginAsync = async (fastify) => {
         ctaText,
         ctaUrl,
         preferredProvider,
+        channel = 'EMAIL',
       } = request.body;
 
-      // Resolve targets: array of { email: string, fullName?: string }
-      const targets: { email: string; fullName?: string }[] = [];
+      // Resolve targets: array of { id?, email, fullName?, whatsappPhone?, whatsappNotificationsEnabled? }
+      const targets: {
+        id?: string;
+        email: string;
+        fullName?: string;
+        whatsappPhone?: string | null;
+        whatsappNotificationsEnabled?: boolean;
+      }[] = [];
       let resolvedProjectName: string | undefined;
 
       if (projectId) {
@@ -262,22 +279,34 @@ export const mailRoutes: FastifyPluginAsync = async (fastify) => {
           return reply.status(400).send({ error: 'At least one recipient user must be selected.' });
         }
         const selectedUsers = await db
-          .select({ email: users.email, fullName: users.fullName })
+          .select({
+            id: users.id,
+            email: users.email,
+            fullName: users.fullName,
+            whatsappPhone: users.whatsappPhone,
+            whatsappNotificationsEnabled: users.whatsappNotificationsEnabled,
+          })
           .from(users)
           .where(inArray(users.id, recipientUserIds));
 
         for (const u of selectedUsers) {
-          targets.push({ email: u.email, fullName: u.fullName });
+          targets.push(u);
         }
       } else if (recipientType === 'INTERNAL_ALL') {
         // Broadcast to all internal employees
         const internalUsers = await db
-          .select({ email: users.email, fullName: users.fullName })
+          .select({
+            id: users.id,
+            email: users.email,
+            fullName: users.fullName,
+            whatsappPhone: users.whatsappPhone,
+            whatsappNotificationsEnabled: users.whatsappNotificationsEnabled,
+          })
           .from(users)
           .where(and(eq(users.status, 'ACTIVE'), eq(users.userType, 'INTERNAL_EMPLOYEE')));
 
         for (const u of internalUsers) {
-          targets.push({ email: u.email, fullName: u.fullName });
+          targets.push(u);
         }
       } else if (recipientType === 'PROJECT_TEAM') {
         if (!projectId) {
@@ -286,8 +315,11 @@ export const mailRoutes: FastifyPluginAsync = async (fastify) => {
         // Fetch all project members + project manager
         const members = await db
           .select({
+            id: users.id,
             email: users.email,
             fullName: users.fullName,
+            whatsappPhone: users.whatsappPhone,
+            whatsappNotificationsEnabled: users.whatsappNotificationsEnabled,
           })
           .from(projectMembers)
           .innerJoin(users, eq(projectMembers.userId, users.id))
@@ -295,8 +327,11 @@ export const mailRoutes: FastifyPluginAsync = async (fastify) => {
 
         const pmUser = await db
           .select({
+            id: users.id,
             email: users.email,
             fullName: users.fullName,
+            whatsappPhone: users.whatsappPhone,
+            whatsappNotificationsEnabled: users.whatsappNotificationsEnabled,
           })
           .from(projects)
           .innerJoin(users, eq(projects.projectManagerId, users.id))
@@ -305,8 +340,11 @@ export const mailRoutes: FastifyPluginAsync = async (fastify) => {
         // Also check primary team members if assigned
         const teamAssigned = await db
           .select({
+            id: users.id,
             email: users.email,
             fullName: users.fullName,
+            whatsappPhone: users.whatsappPhone,
+            whatsappNotificationsEnabled: users.whatsappNotificationsEnabled,
           })
           .from(projects)
           .innerJoin(teams, eq(projects.primaryTeamId, teams.id))
@@ -318,29 +356,34 @@ export const mailRoutes: FastifyPluginAsync = async (fastify) => {
         for (const m of [...members, ...pmUser, ...teamAssigned]) {
           if (!emailSet.has(m.email.toLowerCase())) {
             emailSet.add(m.email.toLowerCase());
-            targets.push({ email: m.email, fullName: m.fullName });
+            targets.push(m);
           }
         }
 
         // If project currently has no assigned members or PM, notify caller
         if (!targets.length) {
-          targets.push({ email: auth.user.email, fullName: auth.user.fullName });
+          targets.push({ id: auth.user.id, email: auth.user.email, fullName: auth.user.fullName });
         }
       } else if (recipientType === 'CUSTOM_EMAIL') {
-        if (!customEmails || !customEmails.trim()) {
-          return reply.status(400).send({ error: 'customEmails string is required.' });
-        }
-        const parsedEmails = customEmails
+        const parsedEmails = (customEmails || '')
           .split(/[,;\s]+/)
           .map((e) => e.trim())
           .filter((e) => e && e.includes('@'));
 
-        if (!parsedEmails.length) {
-          return reply.status(400).send({ error: 'No valid email addresses found.' });
+        const parsedPhones = (customPhones || '')
+          .split(/[,;\n]+/)
+          .map((p) => normalizeWhatsAppPhone(p))
+          .filter((p): p is string => Boolean(p));
+
+        if (!parsedEmails.length && !parsedPhones.length) {
+          return reply.status(400).send({ error: 'At least one valid email address or E.164 phone number is required.' });
         }
 
         for (const email of parsedEmails) {
           targets.push({ email });
+        }
+        for (const phone of parsedPhones) {
+          targets.push({ email: '', whatsappPhone: phone, whatsappNotificationsEnabled: true });
         }
       }
 
@@ -363,27 +406,66 @@ export const mailRoutes: FastifyPluginAsync = async (fastify) => {
         roleName: auth.tierInfo.roleName,
       };
 
-      const results = [];
+      const effectiveSubject = priority === 'URGENT' ? `[URGENT] ${subject}` : subject;
+      const results: Array<{
+        email?: string;
+        phone?: string | null;
+        success: boolean;
+        provider?: string;
+        error?: string;
+        channel: string;
+      }> = [];
+
       for (const target of targets) {
-        try {
-          const res = await sendDirectOrBroadcastEmail({
-            recipient: target,
-            subject: priority === 'URGENT' ? `[URGENT] ${subject}` : subject,
-            category: category.replace(/_/g, ' '),
-            categoryColor: badgeColor,
-            content,
-            sender: senderInfo,
-            ctaText: ctaText || (resolvedProjectName ? 'Open Project' : 'Open CoreTrack'),
-            ctaUrl: ctaUrl || (projectId ? `${getAppUrl()}/projects/${projectId}` : undefined),
-            notificationType: category,
-            projectId,
-            ticketId,
-            projectName: resolvedProjectName,
-            preferredProvider,
-          });
-          results.push({ email: target.email, success: res.success, provider: res.provider, error: res.error });
-        } catch (dispatchErr: any) {
-          results.push({ email: target.email, success: false, error: dispatchErr.message });
+        if ((channel === 'EMAIL' || channel === 'BOTH') && target.email) {
+          try {
+            const res = await sendDirectOrBroadcastEmail({
+              recipient: { email: target.email, fullName: target.fullName },
+              subject: effectiveSubject,
+              category: category.replace(/_/g, ' '),
+              categoryColor: badgeColor,
+              content,
+              sender: senderInfo,
+              ctaText: ctaText || (resolvedProjectName ? 'Open Project' : 'Open CoreTrack'),
+              ctaUrl: ctaUrl || (projectId ? `${getAppUrl()}/projects/${projectId}` : undefined),
+              notificationType: category,
+              projectId,
+              ticketId,
+              projectName: resolvedProjectName,
+              preferredProvider,
+            });
+            results.push({ email: target.email, success: res.success, provider: res.provider, error: res.error, channel: 'EMAIL' });
+          } catch (dispatchErr: any) {
+            results.push({ email: target.email, success: false, error: dispatchErr.message, channel: 'EMAIL' });
+          }
+        }
+
+        if ((channel === 'WHATSAPP' || channel === 'BOTH') && target.whatsappPhone) {
+          try {
+            const waRes = await sendDirectOrBroadcastWhatsApp({
+              recipient: {
+                id: target.id,
+                fullName: target.fullName,
+                whatsappPhone: target.whatsappPhone,
+                whatsappNotificationsEnabled: target.whatsappNotificationsEnabled,
+              },
+              subject: effectiveSubject,
+              content,
+              sender: senderInfo,
+              projectId,
+              ticketId,
+              notificationType: category,
+            });
+            results.push({
+              phone: target.whatsappPhone,
+              success: waRes.success,
+              provider: 'META_CLOUD_API',
+              error: waRes.error,
+              channel: 'WHATSAPP',
+            });
+          } catch (waErr: any) {
+            results.push({ phone: target.whatsappPhone, success: false, error: waErr.message, channel: 'WHATSAPP' });
+          }
         }
       }
 
@@ -392,8 +474,8 @@ export const mailRoutes: FastifyPluginAsync = async (fastify) => {
       return reply.send({
         data: {
           success: true,
-          message: `Dispatched mail to ${successCount} of ${targets.length} recipients.`,
-          totalTargets: targets.length,
+          message: `Dispatched ${channel.toLowerCase()} message (${successCount} of ${results.length} deliveries succeeded).`,
+          totalTargets: results.length,
           successCount,
           results,
         },
@@ -543,6 +625,80 @@ export const mailRoutes: FastifyPluginAsync = async (fastify) => {
           success: res.success,
           provider: res.provider,
           error: res.error,
+        },
+      });
+    }
+  );
+
+  // 6. Get WhatsApp Audit & Delivery Logs
+  app.get(
+    '/whatsapp-logs',
+    {
+      schema: {
+        description: 'Get paginated WhatsApp dispatch audit logs',
+        tags: ['Mailing & Communications'],
+        querystring: z.object({
+          status: z.enum(['ALL', 'SENT', 'FAILED', 'SKIPPED']).optional().default('ALL'),
+          search: z.string().optional(),
+          page: z.coerce.number().min(1).default(1),
+          limit: z.coerce.number().min(1).max(100).default(25),
+        }),
+      },
+    },
+    async (request, reply) => {
+      const auth = await requireExecutiveCaller(request, reply);
+      if (!auth) return;
+
+      const { status, search, page, limit } = request.query;
+      const offset = (page - 1) * limit;
+      const conditions = [];
+
+      if (status && status !== 'ALL') {
+        conditions.push(eq(whatsappNotificationLogs.status, status));
+      }
+      if (search && search.trim()) {
+        const term = `%${search.trim()}%`;
+        conditions.push(
+          or(
+            ilike(whatsappNotificationLogs.recipientPhone, term),
+            ilike(whatsappNotificationLogs.recipientName, term),
+            ilike(whatsappNotificationLogs.messagePreview, term)
+          )
+        );
+      }
+
+      const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+      let logs: any[] = [];
+      let total = 0;
+      try {
+        const [logsRes, countResult] = await Promise.all([
+          db
+            .select()
+            .from(whatsappNotificationLogs)
+            .where(whereClause)
+            .orderBy(desc(whatsappNotificationLogs.sentAt))
+            .limit(limit)
+            .offset(offset),
+          db
+            .select({ count: sql<number>`count(*)` })
+            .from(whatsappNotificationLogs)
+            .where(whereClause),
+        ]);
+        logs = logsRes;
+        total = Number(countResult[0]?.count || 0);
+      } catch (err) {
+        request.log.warn({ err }, 'Failed to query whatsappNotificationLogs in /whatsapp-logs');
+      }
+
+      return reply.send({
+        data: {
+          logs,
+          pagination: {
+            total,
+            page,
+            limit,
+            totalPages: Math.ceil(total / limit) || 1,
+          },
         },
       });
     }

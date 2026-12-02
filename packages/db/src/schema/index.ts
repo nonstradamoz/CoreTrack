@@ -26,6 +26,8 @@ export const users = pgTable('users', {
   passwordHash: text('password_hash'),
   mustChangePassword: boolean('must_change_password').default(false).notNull(),
   globalPermissions: bigint('global_permissions', { mode: 'bigint' }).default(sql`0`).notNull(),
+  whatsappPhone: varchar('whatsapp_phone', { length: 30 }),
+  whatsappNotificationsEnabled: boolean('whatsapp_notifications_enabled').default(true).notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
@@ -375,6 +377,32 @@ export const emailNotificationLogs = pgTable(
     index('idx_email_logs_type_recipient').on(table.notificationType, table.recipientEmail),
     index('idx_email_logs_ticket').on(table.ticketId),
     index('idx_email_logs_project').on(table.projectId),
+  ]
+);
+
+// 14b. WHATSAPP NOTIFICATION LOGS (Meta Cloud API Audit & Cooldown Tracking)
+export const whatsappNotificationLogs = pgTable(
+  'whatsapp_notification_logs',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    recipientPhone: varchar('recipient_phone', { length: 30 }).notNull(),
+    recipientName: varchar('recipient_name', { length: 150 }),
+    recipientUserId: uuid('recipient_user_id').references(() => users.id, { onDelete: 'set null' }),
+    templateName: varchar('template_name', { length: 120 }),
+    messagePreview: text('message_preview'),
+    notificationType: varchar('notification_type', { length: 50 }).notNull(),
+    ticketId: uuid('ticket_id').references(() => tickets.id, { onDelete: 'set null' }),
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+    provider: varchar('provider', { length: 50 }).default('META_CLOUD_API').notNull(),
+    providerMessageId: varchar('provider_message_id', { length: 150 }),
+    status: varchar('status', { length: 20 }).default('SENT').notNull(), // SENT, FAILED, SKIPPED
+    errorMessage: text('error_message'),
+    sentAt: timestamp('sent_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_whatsapp_logs_type_recipient').on(table.notificationType, table.recipientPhone),
+    index('idx_whatsapp_logs_ticket').on(table.ticketId),
+    index('idx_whatsapp_logs_project').on(table.projectId),
   ]
 );
 

@@ -25,6 +25,12 @@ import {
   sendTaskOverdueEscalationNotification,
   sendProjectOverdueEscalationNotification,
 } from './email.js';
+import {
+  sendSprintPromotedWhatsApp,
+  sendTaskOverdueEscalationWhatsApp,
+  sendProjectOverdueEscalationWhatsApp,
+  type WhatsAppRecipient,
+} from './whatsapp.js';
 import { broadcastToProject } from '../ws.js';
 
 export interface DeadlineScanSummary {
@@ -140,15 +146,29 @@ export async function runDeadlineAndEscalationScan(): Promise<DeadlineScanSummar
     const daysRemaining = Math.max(1, Math.ceil(msDiff / (1000 * 60 * 60 * 24)));
 
     // Gather recipients: Task Assignee + Project Manager + Team Leads
-    const recipientMap = new Map<string, { email: string; fullName: string }>();
+    const recipientMap = new Map<string, { email: string; fullName: string } & WhatsAppRecipient>();
 
     if (ticket.assignee) {
-      recipientMap.set(ticket.assignee.id, { email: ticket.assignee.email, fullName: ticket.assignee.fullName });
+      recipientMap.set(ticket.assignee.id, {
+        id: ticket.assignee.id,
+        email: ticket.assignee.email,
+        fullName: ticket.assignee.fullName,
+        whatsappPhone: ticket.assignee.whatsappPhone,
+        whatsappNotificationsEnabled: ticket.assignee.whatsappNotificationsEnabled,
+      });
     }
 
     if (project.projectManagerId) {
       const pm = await db.query.users.findFirst({ where: eq(users.id, project.projectManagerId) });
-      if (pm) recipientMap.set(pm.id, { email: pm.email, fullName: pm.fullName });
+      if (pm) {
+        recipientMap.set(pm.id, {
+          id: pm.id,
+          email: pm.email,
+          fullName: pm.fullName,
+          whatsappPhone: pm.whatsappPhone,
+          whatsappNotificationsEnabled: pm.whatsappNotificationsEnabled,
+        });
+      }
     }
 
     // Find Team Leads for project
@@ -158,7 +178,13 @@ export async function runDeadlineAndEscalationScan(): Promise<DeadlineScanSummar
         with: { lead: true },
       });
       if (team?.lead) {
-        recipientMap.set(team.lead.id, { email: team.lead.email, fullName: team.lead.fullName });
+        recipientMap.set(team.lead.id, {
+          id: team.lead.id,
+          email: team.lead.email,
+          fullName: team.lead.fullName,
+          whatsappPhone: team.lead.whatsappPhone,
+          whatsappNotificationsEnabled: team.lead.whatsappNotificationsEnabled,
+        });
       }
     }
 
@@ -179,6 +205,22 @@ export async function runDeadlineAndEscalationScan(): Promise<DeadlineScanSummar
         sprintName: targetSprint.name,
         daysRemaining,
       });
+      sendSprintPromotedWhatsApp({
+        recipient,
+        ticket: {
+          id: ticket.id,
+          ticketKey: ticket.ticketKey,
+          title: ticket.title,
+          dueDate: ticket.dueDate!,
+        },
+        project: {
+          id: project.id,
+          key: project.key,
+          name: project.name,
+        },
+        sprintName: targetSprint.name,
+        daysRemaining,
+      }).catch((e) => console.warn('[WhatsApp] Sprint promotion notification error:', e));
       summary.totalEmailsDispatched++;
     }
   }
@@ -192,6 +234,7 @@ export async function runDeadlineAndEscalationScan(): Promise<DeadlineScanSummar
       or(
         and(sql`${tickets.dueDate} IS NOT NULL`, lt(tickets.dueDate, now)),
         and(
+          isNull(tickets.dueDate),
           eq(tickets.isSlaPaused, false),
           sql`${tickets.slaResolutionDueAt} IS NOT NULL`,
           lt(tickets.slaResolutionDueAt, now)
@@ -256,11 +299,19 @@ export async function runDeadlineAndEscalationScan(): Promise<DeadlineScanSummar
     });
 
     // Hierarchical Escalation: PM + Team Leads
-    const recipientMap = new Map<string, { email: string; fullName: string }>();
+    const recipientMap = new Map<string, { email: string; fullName: string } & WhatsAppRecipient>();
 
     if (project.projectManagerId) {
       const pm = await db.query.users.findFirst({ where: eq(users.id, project.projectManagerId) });
-      if (pm) recipientMap.set(pm.id, { email: pm.email, fullName: pm.fullName });
+      if (pm) {
+        recipientMap.set(pm.id, {
+          id: pm.id,
+          email: pm.email,
+          fullName: pm.fullName,
+          whatsappPhone: pm.whatsappPhone,
+          whatsappNotificationsEnabled: pm.whatsappNotificationsEnabled,
+        });
+      }
     }
 
     if (project.primaryTeamId) {
@@ -269,13 +320,25 @@ export async function runDeadlineAndEscalationScan(): Promise<DeadlineScanSummar
         with: { lead: true },
       });
       if (team?.lead) {
-        recipientMap.set(team.lead.id, { email: team.lead.email, fullName: team.lead.fullName });
+        recipientMap.set(team.lead.id, {
+          id: team.lead.id,
+          email: team.lead.email,
+          fullName: team.lead.fullName,
+          whatsappPhone: team.lead.whatsappPhone,
+          whatsappNotificationsEnabled: team.lead.whatsappNotificationsEnabled,
+        });
       }
     }
 
     // Also include task assignee in notification so they know it has escalated
     if (ticket.assignee) {
-      recipientMap.set(ticket.assignee.id, { email: ticket.assignee.email, fullName: ticket.assignee.fullName });
+      recipientMap.set(ticket.assignee.id, {
+        id: ticket.assignee.id,
+        email: ticket.assignee.email,
+        fullName: ticket.assignee.fullName,
+        whatsappPhone: ticket.assignee.whatsappPhone,
+        whatsappNotificationsEnabled: ticket.assignee.whatsappNotificationsEnabled,
+      });
     }
 
     for (const recipient of recipientMap.values()) {
@@ -296,6 +359,23 @@ export async function runDeadlineAndEscalationScan(): Promise<DeadlineScanSummar
         },
         assigneeName: ticket.assignee?.fullName || 'Unassigned',
       });
+      sendTaskOverdueEscalationWhatsApp({
+        recipient,
+        ticket: {
+          id: ticket.id,
+          ticketKey: ticket.ticketKey,
+          title: ticket.title,
+          status: ticket.status,
+          priority: ticket.priority,
+          dueDate: targetDeadline,
+        },
+        project: {
+          id: project.id,
+          key: project.key,
+          name: project.name,
+        },
+        assigneeName: ticket.assignee?.fullName || 'Unassigned',
+      }).catch((e) => console.warn('[WhatsApp] Task overdue escalation error:', e));
       summary.totalEmailsDispatched++;
     }
   }
@@ -346,26 +426,35 @@ export async function runDeadlineAndEscalationScan(): Promise<DeadlineScanSummar
       });
 
       // Hierarchical Escalation: PM + Reviewer + Org Admins
-      const recipientMap = new Map<string, { email: string; fullName: string }>();
+      const recipientMap = new Map<string, { email: string; fullName: string } & WhatsAppRecipient>();
 
       if (project.projectManager) {
         recipientMap.set(project.projectManager.id, {
+          id: project.projectManager.id,
           email: project.projectManager.email,
           fullName: project.projectManager.fullName,
+          whatsappPhone: project.projectManager.whatsappPhone,
+          whatsappNotificationsEnabled: project.projectManager.whatsappNotificationsEnabled,
         });
       }
 
       if (project.reviewer) {
         recipientMap.set(project.reviewer.id, {
+          id: project.reviewer.id,
           email: project.reviewer.email,
           fullName: project.reviewer.fullName,
+          whatsappPhone: project.reviewer.whatsappPhone,
+          whatsappNotificationsEnabled: project.reviewer.whatsappNotificationsEnabled,
         });
       }
 
       for (const admin of orgAdmins) {
         recipientMap.set(admin.id, {
+          id: admin.id,
           email: admin.email,
           fullName: admin.fullName,
+          whatsappPhone: admin.whatsappPhone,
+          whatsappNotificationsEnabled: admin.whatsappNotificationsEnabled,
         });
       }
 
@@ -381,6 +470,17 @@ export async function runDeadlineAndEscalationScan(): Promise<DeadlineScanSummar
           pmName: project.projectManager?.fullName || undefined,
           unfinishedTicketsCount: unfinishedTickets.length,
         });
+        sendProjectOverdueEscalationWhatsApp({
+          recipient,
+          project: {
+            id: project.id,
+            key: project.key,
+            name: project.name,
+            deadline: project.deadline!,
+          },
+          pmName: project.projectManager?.fullName || undefined,
+          unfinishedTicketsCount: unfinishedTickets.length,
+        }).catch((e) => console.warn('[WhatsApp] Project overdue escalation error:', e));
         summary.totalEmailsDispatched++;
       }
     }

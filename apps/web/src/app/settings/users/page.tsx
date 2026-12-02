@@ -98,6 +98,7 @@ export default function UserManagementPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [designation, setDesignation] = useState('');
+  const [whatsappPhone, setWhatsappPhone] = useState('');
   const [role, setRole] = useState<'SUPER_ADMIN' | 'ADMIN' | 'MANAGER' | 'TEAM_LEAD' | 'EMPLOYEE'>('EMPLOYEE');
   const [userType, setUserType] = useState<'INTERNAL_EMPLOYEE' | 'EXTERNAL_GUEST'>('INTERNAL_EMPLOYEE');
   const [selectedTeamId, setSelectedTeamId] = useState('');
@@ -159,6 +160,7 @@ export default function UserManagementPage() {
       setShowPassword(false);
       setShowConfirmPassword(false);
       setDesignation('');
+      setWhatsappPhone('');
       setRole('EMPLOYEE');
       setUserType('INTERNAL_EMPLOYEE');
       setSelectedTeamId('');
@@ -182,14 +184,16 @@ export default function UserManagementPage() {
       status,
       role: nextRole,
       designation: nextDesignation,
+      whatsappPhone: nextWhatsappPhone,
       password: nextPassword,
     }: {
       id: string;
       status?: 'ACTIVE' | 'INACTIVE';
       role?: 'SUPER_ADMIN' | 'ADMIN' | 'MANAGER' | 'TEAM_LEAD' | 'EMPLOYEE';
       designation?: string | null;
+      whatsappPhone?: string | null;
       password?: string;
-    }) => updateUser(id, { status, role: nextRole, designation: nextDesignation, password: nextPassword }),
+    }) => updateUser(id, { status, role: nextRole, designation: nextDesignation, whatsappPhone: nextWhatsappPhone, password: nextPassword }),
     onSuccess: (updated) => {
       setFeedback({
         type: 'success',
@@ -276,6 +280,7 @@ export default function UserManagementPage() {
       email: email.trim().toLowerCase(),
       password,
       designation: designation.trim() || undefined,
+      whatsappPhone: whatsappPhone.trim() || undefined,
       role,
       userType,
       teamId: selectedTeamId || undefined,
@@ -515,6 +520,7 @@ export default function UserManagementPage() {
                 <tr className="border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 text-slate-500 font-bold uppercase text-[10px] tracking-wider">
                   <th className="py-3 px-4">User</th>
                   <th className="py-3 px-4">Designation</th>
+                  <th className="py-3 px-4">WhatsApp</th>
                   <th className="py-3 px-4">Role & Tier</th>
                   <th className="py-3 px-4">Type</th>
                   <th className="py-3 px-4">Status</th>
@@ -606,6 +612,31 @@ export default function UserManagementPage() {
                               }
                             }}
                             className="w-32 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] text-slate-800 dark:text-slate-200 placeholder-slate-400 focus:outline-none focus:border-blue-600"
+                          />
+                        </td>
+
+                        {/* WhatsApp Phone (Editable E.164 Input) */}
+                        <td className="py-3 px-4">
+                          <input
+                            type="tel"
+                            key={`${u.id}-wa-${u.whatsappPhone || ''}`}
+                            defaultValue={u.whatsappPhone || ''}
+                            placeholder="+919876543210"
+                            onBlur={(e) => {
+                              const val = e.target.value.trim();
+                              if (val !== (u.whatsappPhone || '')) {
+                                updateUserMutation.mutate({
+                                  id: u.id,
+                                  whatsappPhone: val || null,
+                                });
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                (e.target as HTMLInputElement).blur();
+                              }
+                            }}
+                            className="w-32 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-mono text-slate-800 dark:text-slate-200 placeholder-slate-400 focus:outline-none focus:border-emerald-600"
                           />
                         </td>
 
@@ -845,6 +876,19 @@ export default function UserManagementPage() {
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    WhatsApp Number <span className="text-slate-400 font-normal">(Optional, E.164)</span>
+                  </label>
+                  <input
+                    type="tel"
+                    placeholder="e.g. +919876543210"
+                    value={whatsappPhone}
+                    onChange={(e) => setWhatsappPhone(e.target.value)}
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-mono text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Work Email <span className="text-rose-500">*</span>
                   </label>
                   <div className="relative">
@@ -937,6 +981,19 @@ export default function UserManagementPage() {
                     value={designation}
                     onChange={(e) => setDesignation(e.target.value)}
                     className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    WhatsApp Number <span className="text-slate-400 font-normal">(Optional, E.164)</span>
+                  </label>
+                  <input
+                    type="tel"
+                    placeholder="e.g. +919876543210"
+                    value={whatsappPhone}
+                    onChange={(e) => setWhatsappPhone(e.target.value)}
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-mono text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition"
                   />
                 </div>
               </div>

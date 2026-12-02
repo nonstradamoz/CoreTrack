@@ -354,6 +354,8 @@ export interface UserPersona {
   email: string;
   fullName: string;
   designation?: string | null;
+  whatsappPhone?: string | null;
+  whatsappNotificationsEnabled?: boolean;
   userType: string;
   status?: string;
   globalPermissions: string;
@@ -369,6 +371,8 @@ export interface CreateUserPayload {
   email: string;
   password: string;
   designation?: string | null;
+  whatsappPhone?: string | null;
+  whatsappNotificationsEnabled?: boolean;
   role: 'SUPER_ADMIN' | 'ADMIN' | 'MANAGER' | 'TEAM_LEAD' | 'EMPLOYEE';
   userType?: 'INTERNAL_EMPLOYEE' | 'EXTERNAL_GUEST';
   status?: 'ACTIVE' | 'INACTIVE';
@@ -381,6 +385,8 @@ export interface CreateUserPayload {
 export interface UpdateUserPayload {
   fullName?: string;
   designation?: string | null;
+  whatsappPhone?: string | null;
+  whatsappNotificationsEnabled?: boolean;
   role?: 'SUPER_ADMIN' | 'ADMIN' | 'MANAGER' | 'TEAM_LEAD' | 'EMPLOYEE';
   userType?: 'INTERNAL_EMPLOYEE' | 'EXTERNAL_GUEST';
   status?: 'ACTIVE' | 'INACTIVE';
@@ -549,6 +555,8 @@ export interface MyProfileResponse {
     email: string;
     fullName: string;
     designation: string | null;
+    whatsappPhone?: string | null;
+    whatsappNotificationsEnabled?: boolean;
     userType: string;
     status: string;
     roleName: string;
@@ -597,6 +605,23 @@ export interface MyProfileResponse {
 export async function fetchMyProfile(): Promise<MyProfileResponse> {
   const res = await fetch(`${API_URL}/api/v1/auth/me/profile`);
   if (!res.ok) throw new Error('Failed to load profile');
+  const json = await res.json();
+  return json.data;
+}
+
+export async function updateMyWhatsAppSettings(payload: {
+  whatsappPhone?: string | null;
+  whatsappNotificationsEnabled?: boolean;
+}): Promise<{ id: string; whatsappPhone: string | null; whatsappNotificationsEnabled: boolean }> {
+  const res = await fetch(`${API_URL}/api/v1/auth/me/whatsapp`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to update WhatsApp settings');
+  }
   const json = await res.json();
   return json.data;
 }
@@ -1314,6 +1339,65 @@ export async function clearEmailNotificationLogs(): Promise<{ success: boolean; 
   return res.json();
 }
 
+export interface WhatsAppProviderStatus {
+  enabled: boolean;
+  configured: boolean;
+  credentialsConfigured: boolean;
+  provider: 'META_CLOUD_API';
+  apiVersion: string;
+  mode: 'TEMPLATE' | 'TEXT_SANDBOX';
+  phoneNumberIdMasked: string | null;
+}
+
+export interface WhatsAppNotificationLog {
+  id: string;
+  recipientPhone: string;
+  recipientName?: string | null;
+  templateName?: string | null;
+  messagePreview?: string | null;
+  notificationType: string;
+  provider: string;
+  providerMessageId?: string | null;
+  status: string;
+  errorMessage?: string | null;
+  sentAt: string;
+}
+
+export async function fetchWhatsAppProviders(): Promise<WhatsAppProviderStatus> {
+  const res = await fetch(`${API_URL}/api/v1/automation/whatsapp-providers`);
+  if (!res.ok) throw new Error('Failed to fetch WhatsApp provider status');
+  const json = await res.json();
+  return json.data;
+}
+
+export async function fetchWhatsAppLogs(limit = 50): Promise<WhatsAppNotificationLog[]> {
+  const res = await fetch(`${API_URL}/api/v1/automation/whatsapp-logs?limit=${limit}`);
+  if (!res.ok) throw new Error('Failed to fetch WhatsApp notification logs');
+  const json = await res.json();
+  return json.data;
+}
+
+export async function clearWhatsAppLogs(): Promise<{ success: boolean; message: string }> {
+  const res = await fetch(`${API_URL}/api/v1/automation/whatsapp-logs`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) throw new Error('Failed to clear WhatsApp notification logs');
+  return res.json();
+}
+
+export async function sendTestWhatsApp(phone: string): Promise<{ success: boolean; message: string }> {
+  const res = await fetch(`${API_URL}/api/v1/automation/whatsapp-test`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to send test WhatsApp message');
+  }
+  return res.json();
+}
+
 export async function importBatchTasks(
   projectKey: string,
   tasks: Array<{
@@ -1963,6 +2047,8 @@ export interface SendMailPayload {
   ctaText?: string;
   ctaUrl?: string;
   preferredProvider?: 'RESEND' | 'MAILJET' | 'BREVO';
+  channel?: 'EMAIL' | 'WHATSAPP' | 'BOTH';
+  customPhones?: string;
 }
 
 export interface MailLogsResponse {
@@ -2057,6 +2143,30 @@ export async function resendMailLog(logId: string): Promise<{ success: boolean; 
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.error || 'Failed to re-dispatch email log');
+  }
+  const json = await res.json();
+  return json.data;
+}
+
+export async function fetchMailWhatsAppLogs(params?: {
+  status?: string;
+  search?: string;
+  page?: number;
+  limit?: number;
+}): Promise<{
+  logs: WhatsAppNotificationLog[];
+  pagination: { total: number; page: number; limit: number; totalPages: number };
+}> {
+  const query = new URLSearchParams();
+  if (params?.status) query.set('status', params.status);
+  if (params?.search) query.set('search', params.search);
+  if (params?.page) query.set('page', String(params.page));
+  if (params?.limit) query.set('limit', String(params.limit));
+
+  const res = await fetch(`${API_URL}/api/v1/mail/whatsapp-logs?${query.toString()}`);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to fetch WhatsApp audit logs');
   }
   const json = await res.json();
   return json.data;

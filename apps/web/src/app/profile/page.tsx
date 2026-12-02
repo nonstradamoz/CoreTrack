@@ -2,11 +2,12 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { useQuery, useMutation } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   fetchMyProfile,
   fetchTicket,
   changeOwnPassword,
+  updateMyWhatsAppSettings,
   MyProfileResponse,
   Ticket,
 } from '../../lib/api';
@@ -24,9 +25,11 @@ import {
   X,
   AlertCircle,
   ArrowUpRight,
+  MessageSquare,
 } from 'lucide-react';
 
 export default function ProfilePage() {
+  const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   const [isChangePwOpen, setIsChangePwOpen] = useState(false);
@@ -38,10 +41,38 @@ export default function ProfilePage() {
   const [showConfirmPw, setShowConfirmPw] = useState(false);
   const [pwError, setPwError] = useState<string | null>(null);
   const [pwSuccess, setPwSuccess] = useState<string | null>(null);
+  const [waPhone, setWaPhone] = useState('');
+  const [waEnabled, setWaEnabled] = useState(true);
+  const [waInit, setWaInit] = useState(false);
+  const [waMsg, setWaMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const { data: profile, isLoading, isError } = useQuery<MyProfileResponse>({
     queryKey: ['myProfile'],
     queryFn: fetchMyProfile,
+  });
+
+  React.useEffect(() => {
+    if (profile?.user && !waInit) {
+      setWaPhone(profile.user.whatsappPhone || '');
+      setWaEnabled(profile.user.whatsappNotificationsEnabled ?? true);
+      setWaInit(true);
+    }
+  }, [profile, waInit]);
+
+  const waMutation = useMutation({
+    mutationFn: () =>
+      updateMyWhatsAppSettings({
+        whatsappPhone: waPhone.trim() || null,
+        whatsappNotificationsEnabled: waEnabled,
+      }),
+    onSuccess: () => {
+      setWaMsg({ type: 'ok', text: 'WhatsApp notification preferences saved.' });
+      queryClient.invalidateQueries({ queryKey: ['myProfile'] });
+      queryClient.invalidateQueries({ queryKey: ['currentUser'] });
+    },
+    onError: (err: Error) => {
+      setWaMsg({ type: 'err', text: err.message || 'Failed to save WhatsApp settings.' });
+    },
   });
 
   const changePwMutation = useMutation({
@@ -162,6 +193,54 @@ export default function ProfilePage() {
           <KeyRound className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
           <span>Change Password</span>
         </button>
+      </div>
+
+      {/* WhatsApp Notification Preferences Card */}
+      <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 p-5 shadow-2xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <MessageSquare className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              WhatsApp Notifications
+            </h2>
+          </div>
+          <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={waEnabled}
+              onChange={(e) => setWaEnabled(e.target.checked)}
+              className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+            />
+            <span>Enable WhatsApp alerts</span>
+          </label>
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <input
+            type="tel"
+            placeholder="WhatsApp number in E.164 format (e.g. +919876543210)"
+            value={waPhone}
+            onChange={(e) => setWaPhone(e.target.value)}
+            className="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+          />
+          <button
+            type="button"
+            disabled={waMutation.isPending}
+            onClick={() => {
+              setWaMsg(null);
+              waMutation.mutate();
+            }}
+            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold transition cursor-pointer shrink-0"
+          >
+            {waMutation.isPending ? 'Saving...' : 'Save WhatsApp Settings'}
+          </button>
+        </div>
+
+        {waMsg && (
+          <p className={`text-xs font-medium ${waMsg.type === 'ok' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+            {waMsg.text}
+          </p>
+        )}
       </div>
 
       {/* Live Status KPI Cards */}

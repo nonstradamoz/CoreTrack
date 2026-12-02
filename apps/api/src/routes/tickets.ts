@@ -45,6 +45,7 @@ import {
 } from '../services/s3.js';
 import { evaluateAndExecuteRules } from '../services/automation.js';
 import { sendTaskAssignedNotification } from '../services/email.js';
+import { sendTaskAssignedWhatsApp } from '../services/whatsapp.js';
 
 async function wouldCreateCycle(sourceId: string, targetId: string): Promise<boolean> {
   if (sourceId === targetId) return true;
@@ -573,6 +574,28 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
                 },
                 assignedByName: user?.fullName || 'System',
               }).catch((e) => console.warn('[Email] Task assigned notification error:', e));
+
+              sendTaskAssignedWhatsApp({
+                recipient: {
+                  id: assigneeUser.id,
+                  fullName: assigneeUser.fullName,
+                  whatsappPhone: assigneeUser.whatsappPhone,
+                  whatsappNotificationsEnabled: assigneeUser.whatsappNotificationsEnabled,
+                },
+                ticket: {
+                  id: newTicket.id,
+                  ticketKey: newTicket.ticketKey,
+                  title: newTicket.title,
+                  priority: newTicket.priority,
+                  dueDate: newTicket.dueDate,
+                },
+                project: {
+                  id: projectRecord.id,
+                  key: projectRecord.key,
+                  name: projectRecord.name,
+                },
+                assignedByName: user?.fullName || 'System',
+              }).catch((e) => console.warn('[WhatsApp] Task assigned notification error:', e));
             }
           })
           .catch(() => {});
@@ -868,6 +891,28 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
               },
               assignedByName: user?.fullName || 'System',
             }).catch((e) => console.warn('[Email] Task re-assigned notification error:', e));
+
+            sendTaskAssignedWhatsApp({
+              recipient: {
+                id: assigneeUser.id,
+                fullName: assigneeUser.fullName,
+                whatsappPhone: assigneeUser.whatsappPhone,
+                whatsappNotificationsEnabled: assigneeUser.whatsappNotificationsEnabled,
+              },
+              ticket: {
+                id: rawUpdatedTicket.id,
+                ticketKey: rawUpdatedTicket.ticketKey,
+                title: rawUpdatedTicket.title,
+                priority: rawUpdatedTicket.priority,
+                dueDate: rawUpdatedTicket.dueDate,
+              },
+              project: {
+                id: projectRecord.id,
+                key: projectRecord.key,
+                name: projectRecord.name,
+              },
+              assignedByName: user?.fullName || 'System',
+            }).catch((e) => console.warn('[WhatsApp] Task re-assigned notification error:', e));
           }
         }).catch(() => {});
 

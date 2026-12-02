@@ -1,7 +1,7 @@
 import { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { db, automationRules, emailNotificationLogs, projects, eq, desc } from '@coretrack/db';
+import { db, automationRules, emailNotificationLogs, whatsappNotificationLogs, projects, eq, desc } from '@coretrack/db';
 import { CreateAutomationRuleSchema, UpdateAutomationRuleSchema, Permissions, hasPermission } from '@coretrack/shared';
 import {
   runDeadlineAndEscalationScan,
@@ -9,6 +9,11 @@ import {
   updateSchedulerConfig,
 } from '../services/deadlineScanner.js';
 import { getProviderStatus } from '../services/email.js';
+import {
+  getWhatsAppProviderStatus,
+  sendWhatsAppNotification,
+  normalizeWhatsAppPhone,
+} from '../services/whatsapp.js';
 import { getCurrentUser, getUserRoleTier, getEffectiveUserPermissions } from '../auth/auth.js';
 
 export const automationRoutes: FastifyPluginAsync = async (fastify) => {
@@ -325,6 +330,120 @@ export const automationRoutes: FastifyPluginAsync = async (fastify) => {
         success: true,
         message: 'Deadline scheduler configuration updated successfully.',
         data: updated,
+      });
+    }
+  );
+
+  // 11. Get WhatsApp Cloud API Provider Status
+  app.get(
+    '/automation/whatsapp-providers',
+    {
+      schema: {
+        description: 'Get configured Meta WhatsApp Cloud API status',
+        tags: ['Automation'],
+      },
+    },
+    async (request, reply) => {
+      if (!(await requireAdminOrSuperAdmin(request, reply))) return;
+      return reply.send({
+        success: true,
+        data: getWhatsAppProviderStatus(),
+      });
+    }
+  );
+
+  // 12. List WhatsApp Notification Logs
+  app.get(
+    '/automation/whatsapp-logs',
+    {
+      schema: {
+        description: 'Get recent WhatsApp notification dispatch logs',
+        tags: ['Automation'],
+        querystring: z.object({
+          limit: z.coerce.number().min(1).max(100).default(50),
+        }),
+      },
+    },
+    async (request, reply) => {
+      if (!(await requireAdminOrSuperAdmin(request, reply))) return;
+      try {
+        const logs = await db.query.whatsappNotificationLogs.findMany({
+          orderBy: desc(whatsappNotificationLogs.sentAt),
+          limit: request.query.limit,
+        });
+        return reply.send({ data: logs, total: logs.length });
+      } catch (err) {
+        request.log.warn({ err }, 'Failed to query whatsappNotificationLogs');
+        return reply.send({ data: [], total: 0 });
+      }
+    }
+  );
+
+  // 13. Clear WhatsApp Notification Logs
+  app.delete(
+    '/automation/whatsapp-logs',
+    {
+      schema: {
+        description: 'Clear all WhatsApp notification audit logs',
+        tags: ['Automation'],
+      },
+    },
+    async (request, reply) => {
+      if (!(await requireAdminOrSuperAdmin(request, reply))) return;
+      await db.delete(whatsappNotificationLogs);
+      return reply.send({
+        success: true,
+        message: 'All WhatsApp notification audit logs cleared successfully.',
+      });
+    }
+  );
+
+  // 14. Send Test WhatsApp Notification
+  app.post(
+    '/automation/whatsapp-test',
+    {
+      schema: {
+        description: 'Send a test WhatsApp message via Meta Cloud API',
+        tags: ['Automation'],
+        body: z.object({
+          phone: z.string().min(8).max(30),
+        }),
+      },
+    },
+    async (request, reply) => {
+      if (!(await requireAdminOrSuperAdmin(request, reply))) return;
+      const caller = await getCurrentUser(request);
+      const normalized = normalizeWhatsAppPhone(request.body.phone);
+      if (!normalized) {
+        return reply.status(400).send({ error: 'Invalid E.164 phone number (e.g., +919876543210).' });
+      }
+
+      const result = await sendWhatsAppNotification({
+        recipient: {
+          id: caller?.id,
+          fullName: caller?.fullName || 'Admin',
+          whatsappPhone: normalized,
+          whatsappNotificationsEnabled: true,
+        },
+        notificationType: 'TEST_MESSAGE',
+        templateName: process.env.WHATSAPP_TEMPLATE_BROADCAST?.trim() || 'coretrack_broadcast',
+        templateParams: [
+          caller?.fullName || 'Admin',
+          'CoreTrack WhatsApp Test',
+          'Your Meta WhatsApp Cloud API integration is connected and working.',
+          caller?.fullName || 'System',
+        ],
+        textBody: '*CoreTrack WhatsApp Test*\nYour Meta WhatsApp Cloud API integration is connected and working.',
+      });
+
+      if (!result.success) {
+        return reply.status(400).send({ error: result.error || 'Failed to send test WhatsApp message', data: result });
+      }
+
+      return reply.send({
+        success: true,
+        message: `Test WhatsApp message dispatched to ${normalized}.`,
+        data: result,
       });
     }
   );

@@ -8,6 +8,7 @@ import {
   fetchMailRecipients,
   sendMail,
   fetchMailLogs,
+  fetchMailWhatsAppLogs,
   resendMailLog,
   fetchTeams,
   setMailPrimaryProvider,
@@ -15,11 +16,13 @@ import {
   MailStatus,
   MailRecipientDirectory,
   MailLogsResponse,
+  WhatsAppNotificationLog,
   Team,
 } from '../../lib/api';
 import { usePermissions } from '../../hooks/usePermissions';
 import {
   Mail,
+  MessageSquare,
   Send,
   Users,
   FolderGit2,
@@ -124,7 +127,7 @@ export default function MailingPage() {
   const isAuthorized = Boolean(isOrgAdmin || (roleTier !== undefined && roleTier >= 3));
 
   // Tab
-  const [activeTab, setActiveTab] = useState<'compose' | 'logs' | 'gateways'>('compose');
+  const [activeTab, setActiveTab] = useState<'compose' | 'logs' | 'whatsapp' | 'gateways'>('compose');
 
   // Compose form
   const [recipientType, setRecipientType] = useState<'INDIVIDUAL' | 'INTERNAL_ALL' | 'PROJECT_TEAM' | 'TEAM_BROADCAST' | 'CUSTOM_EMAIL'>('INDIVIDUAL');
@@ -132,6 +135,8 @@ export default function MailingPage() {
   const [selectedProjectId, setSelectedProjectId] = useState('');
   const [selectedTeamId, setSelectedTeamId] = useState('');
   const [customEmails, setCustomEmails] = useState('');
+  const [customPhones, setCustomPhones] = useState('');
+  const [channel, setChannel] = useState<'EMAIL' | 'WHATSAPP' | 'BOTH'>('EMAIL');
   const [subject, setSubject] = useState('');
   const [category, setCategory] = useState('DIRECT_MAIL');
   const [priority, setPriority] = useState<'LOW' | 'NORMAL' | 'HIGH' | 'URGENT'>('NORMAL');
@@ -180,6 +185,19 @@ export default function MailingPage() {
     queryKey: ['mailLogs', logsStatusFilter, logsSearch, logsPage],
     queryFn: () => fetchMailLogs({ status: logsStatusFilter, search: logsSearch, page: logsPage, limit: 15 }),
     enabled: isAuthorized && activeTab === 'logs',
+  });
+
+  const {
+    data: waLogsData,
+    isLoading: isWaLogsLoading,
+    refetch: refetchWaLogs,
+  } = useQuery<{
+    logs: WhatsAppNotificationLog[];
+    pagination: { total: number; page: number; limit: number; totalPages: number };
+  }>({
+    queryKey: ['mailWhatsAppLogs', logsSearch, logsPage],
+    queryFn: () => fetchMailWhatsAppLogs({ search: logsSearch, page: logsPage, limit: 15 }),
+    enabled: isAuthorized && activeTab === 'whatsapp',
   });
 
   // ─── Mutations ─────────────────────────────────────────────────────────────
@@ -256,8 +274,8 @@ export default function MailingPage() {
       return setFeedback({ type: 'error', message: 'Select at least one recipient.' });
     if (recipientType === 'PROJECT_TEAM' && !selectedProjectId)
       return setFeedback({ type: 'error', message: 'Select a project to notify.' });
-    if (recipientType === 'CUSTOM_EMAIL' && !customEmails.trim())
-      return setFeedback({ type: 'error', message: 'Specify recipient email addresses.' });
+    if (recipientType === 'CUSTOM_EMAIL' && !customEmails.trim() && !customPhones.trim())
+      return setFeedback({ type: 'error', message: 'Specify recipient email addresses or WhatsApp numbers.' });
     if (recipientType === 'TEAM_BROADCAST' && !selectedTeamId)
       return setFeedback({ type: 'error', message: 'Select a team to broadcast to.' });
 
@@ -275,6 +293,8 @@ export default function MailingPage() {
       recipientUserIds: resolvedUserIds,
       projectId: recipientType === 'PROJECT_TEAM' ? selectedProjectId : undefined,
       customEmails: recipientType === 'CUSTOM_EMAIL' ? customEmails : undefined,
+      customPhones: recipientType === 'CUSTOM_EMAIL' && channel !== 'EMAIL' ? customPhones : undefined,
+      channel,
       subject: subject.trim(),
       category,
       priority,
@@ -418,7 +438,8 @@ export default function MailingPage() {
         <nav className="-mb-px flex gap-0">
           {([
             { id: 'compose', label: 'Compose', icon: Send },
-            { id: 'logs', label: 'Delivery Logs', icon: Clock },
+            { id: 'logs', label: 'Email Logs', icon: Clock },
+            { id: 'whatsapp', label: 'WhatsApp Logs', icon: MessageSquare },
             { id: 'gateways', label: 'Gateways', icon: Server },
           ] as const).map(({ id, label, icon: Icon }) => (
             <button
@@ -731,26 +752,58 @@ export default function MailingPage() {
                 </div>
               </div>
 
-              {/* Gateway & Footer actions */}
+              {/* Channel & Gateway */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-slate-100 dark:border-slate-800">
                 <div className="space-y-1.5">
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                    Mail Gateway
+                    Delivery Channel
                   </label>
                   <select
-                    value={selectedGateway}
-                    onChange={(e) => setSelectedGateway(e.target.value as '' | 'RESEND' | 'MAILJET' | 'BREVO')}
+                    value={channel}
+                    onChange={(e) => setChannel(e.target.value as 'EMAIL' | 'WHATSAPP' | 'BOTH')}
                     className={inputCls}
                   >
-                    <option value="">Auto ({primaryProvider})</option>
-                    {(statusData?.providers || []).map((p) => (
-                      <option key={p.name} value={p.name}>
-                        {p.name} {p.isPrimary ? '(Primary)' : `(Priority ${p.priority})`}
-                      </option>
-                    ))}
+                    <option value="EMAIL">Email Only</option>
+                    <option value="WHATSAPP">WhatsApp Only (Meta Cloud API)</option>
+                    <option value="BOTH">Email + WhatsApp</option>
                   </select>
                 </div>
+
+                {channel !== 'WHATSAPP' && (
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                      Mail Gateway
+                    </label>
+                    <select
+                      value={selectedGateway}
+                      onChange={(e) => setSelectedGateway(e.target.value as '' | 'RESEND' | 'MAILJET' | 'BREVO')}
+                      className={inputCls}
+                    >
+                      <option value="">Auto ({primaryProvider})</option>
+                      {(statusData?.providers || []).map((p) => (
+                        <option key={p.name} value={p.name}>
+                          {p.name} {p.isPrimary ? '(Primary)' : `(Priority ${p.priority})`}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
+
+              {recipientType === 'CUSTOM_EMAIL' && channel !== 'EMAIL' && (
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Custom WhatsApp Numbers (E.164, comma-separated)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. +919876543210, +919876543211"
+                    value={customPhones}
+                    onChange={(e) => setCustomPhones(e.target.value)}
+                    className={inputCls}
+                  />
+                </div>
+              )}
 
               <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
                 <button
@@ -993,6 +1046,82 @@ export default function MailingPage() {
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* ══════════════════════════════════════════════════════════════════════
+          TAB 2b — WhatsApp Delivery Logs
+      ══════════════════════════════════════════════════════════════════════ */}
+      {activeTab === 'whatsapp' && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
+            <div className="relative max-w-xs flex-1">
+              <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Search phone, recipient, message…"
+                value={logsSearch}
+                onChange={(e) => { setLogsSearch(e.target.value); setLogsPage(1); }}
+                className={`${inputCls} pl-8`}
+              />
+            </div>
+            <button onClick={() => refetchWaLogs()} className={btnSecondary}>
+              <RefreshCw className="h-3.5 w-3.5" /> Refresh
+            </button>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase tracking-wider text-slate-500">
+                <tr>
+                  <th className="py-2.5 px-4">Recipient</th>
+                  <th className="py-2.5 px-4">Type</th>
+                  <th className="py-2.5 px-4">Template</th>
+                  <th className="py-2.5 px-4">Status</th>
+                  <th className="py-2.5 px-4">Sent At</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {isWaLogsLoading ? (
+                  <tr>
+                    <td colSpan={5} className="py-8 text-center text-slate-400">Loading WhatsApp logs…</td>
+                  </tr>
+                ) : (waLogsData?.logs || []).length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-8 text-center text-slate-400">No WhatsApp dispatch logs found.</td>
+                  </tr>
+                ) : (
+                  (waLogsData?.logs || []).map((log) => (
+                    <tr key={log.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                      <td className="py-2.5 px-4">
+                        <div className="font-medium text-slate-800 dark:text-slate-200">{log.recipientName || '—'}</div>
+                        <div className="font-mono text-[11px] text-slate-400">{log.recipientPhone}</div>
+                      </td>
+                      <td className="py-2.5 px-4 font-mono text-[11px]">{log.notificationType}</td>
+                      <td className="py-2.5 px-4 font-mono text-[11px] text-slate-500">{log.templateName || '—'}</td>
+                      <td className="py-2.5 px-4">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          log.status === 'SENT'
+                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                            : 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                        }`}>
+                          {log.status}
+                        </span>
+                        {log.errorMessage && (
+                          <div className="text-[10px] text-rose-500 mt-0.5 max-w-xs truncate" title={log.errorMessage}>
+                            {log.errorMessage}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-4 text-slate-400 whitespace-nowrap">
+                        {new Date(log.sentAt).toLocaleString()}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

@@ -27,6 +27,7 @@ import {
 import { getCurrentUser, getUserRoleTier, getEffectiveUserPermissions, getUserTeamIds } from '../auth/auth.js';
 import { Permissions, hasPermission } from '@coretrack/shared';
 import { sendProjectAssignedNotification } from '../services/email.js';
+import { sendProjectAssignedWhatsApp } from '../services/whatsapp.js';
 import { getProjectSummary, RateLimitError } from '../services/projectSummariser.js';
 
 export const projectRoutes: FastifyPluginAsync = async (fastify) => {
@@ -929,6 +930,23 @@ export const projectRoutes: FastifyPluginAsync = async (fastify) => {
                 roleName: 'Project Manager',
                 assignedByName: user.fullName,
               }).catch((e) => console.warn('[Email] PM assignment notification error:', e));
+
+              sendProjectAssignedWhatsApp({
+                recipient: {
+                  id: pmUser.id,
+                  fullName: pmUser.fullName,
+                  whatsappPhone: pmUser.whatsappPhone,
+                  whatsappNotificationsEnabled: pmUser.whatsappNotificationsEnabled,
+                },
+                project: {
+                  id: newProject.id,
+                  key: newProject.key,
+                  name: newProject.name,
+                  deadline: newProject.deadline,
+                },
+                roleName: 'Project Manager',
+                assignedByName: user.fullName,
+              }).catch((e) => console.warn('[WhatsApp] PM assignment notification error:', e));
             }
           })
           .catch(() => {});
@@ -951,6 +969,23 @@ export const projectRoutes: FastifyPluginAsync = async (fastify) => {
                 roleName: 'Project Reviewer',
                 assignedByName: user.fullName,
               }).catch((e) => console.warn('[Email] Reviewer assignment notification error:', e));
+
+              sendProjectAssignedWhatsApp({
+                recipient: {
+                  id: revUser.id,
+                  fullName: revUser.fullName,
+                  whatsappPhone: revUser.whatsappPhone,
+                  whatsappNotificationsEnabled: revUser.whatsappNotificationsEnabled,
+                },
+                project: {
+                  id: newProject.id,
+                  key: newProject.key,
+                  name: newProject.name,
+                  deadline: newProject.deadline,
+                },
+                roleName: 'Project Reviewer',
+                assignedByName: user.fullName,
+              }).catch((e) => console.warn('[WhatsApp] Reviewer assignment notification error:', e));
             }
           })
           .catch(() => {});
@@ -1160,6 +1195,23 @@ export const projectRoutes: FastifyPluginAsync = async (fastify) => {
                 roleName: 'Project Manager',
                 assignedByName: user.fullName,
               }).catch((e) => console.warn('[Email] PM update notification error:', e));
+
+              sendProjectAssignedWhatsApp({
+                recipient: {
+                  id: pmUser.id,
+                  fullName: pmUser.fullName,
+                  whatsappPhone: pmUser.whatsappPhone,
+                  whatsappNotificationsEnabled: pmUser.whatsappNotificationsEnabled,
+                },
+                project: {
+                  id: updated.id,
+                  key: updated.key,
+                  name: updated.name,
+                  deadline: updated.deadline,
+                },
+                roleName: 'Project Manager',
+                assignedByName: user.fullName,
+              }).catch((e) => console.warn('[WhatsApp] PM update notification error:', e));
             }
           })
           .catch(() => {});
@@ -1182,6 +1234,23 @@ export const projectRoutes: FastifyPluginAsync = async (fastify) => {
                 roleName: 'Project Reviewer',
                 assignedByName: user.fullName,
               }).catch((e) => console.warn('[Email] Reviewer update notification error:', e));
+
+              sendProjectAssignedWhatsApp({
+                recipient: {
+                  id: revUser.id,
+                  fullName: revUser.fullName,
+                  whatsappPhone: revUser.whatsappPhone,
+                  whatsappNotificationsEnabled: revUser.whatsappNotificationsEnabled,
+                },
+                project: {
+                  id: updated.id,
+                  key: updated.key,
+                  name: updated.name,
+                  deadline: updated.deadline,
+                },
+                roleName: 'Project Reviewer',
+                assignedByName: user.fullName,
+              }).catch((e) => console.warn('[WhatsApp] Reviewer update notification error:', e));
             }
           })
           .catch(() => {});
