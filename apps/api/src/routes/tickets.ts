@@ -1027,8 +1027,11 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
         return reply.status(404).send({ error: 'Ticket not found' });
       }
 
-      const defaultUser = await db.query.users.findFirst();
-      const authorId = defaultUser?.id || '00000000-0000-0000-0000-000000000001';
+      const caller = await getCurrentUser(request);
+      if (!caller) {
+        return reply.status(401).send({ error: 'Authentication required' });
+      }
+      const authorId = caller.id;
 
       const [newComment] = await db
         .insert(ticketComments)
@@ -1045,16 +1048,16 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
         type: 'COMMENT_ADDED',
         payload: {
           ...newComment,
-          authorName: defaultUser?.fullName || 'System User',
-          authorEmail: defaultUser?.email || 'user@coretrack.internal',
+          authorName: caller.fullName || 'System User',
+          authorEmail: caller.email || 'user@coretrack.internal',
         },
       });
 
       return reply.status(201).send({
         data: {
           ...newComment,
-          authorName: defaultUser?.fullName || 'System User',
-          authorEmail: defaultUser?.email || 'user@coretrack.internal',
+          authorName: caller.fullName || 'System User',
+          authorEmail: caller.email || 'user@coretrack.internal',
         },
       });
     }
