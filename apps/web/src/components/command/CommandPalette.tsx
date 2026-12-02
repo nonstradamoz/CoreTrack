@@ -63,7 +63,16 @@ export function CommandPalette({
         className="relative w-full max-w-2xl rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden transition-colors"
         onClick={(e) => e.stopPropagation()}
       >
-        <Command label="Global Command Palette" className="w-full flex flex-col">
+        <Command
+          label="Global Command Palette"
+          className="w-full flex flex-col"
+          filter={(value, search, keywords) => {
+            const q = search.toLowerCase().trim();
+            if (!q) return 1;
+            const hay = `${value} ${(keywords || []).join(' ')}`.toLowerCase();
+            return hay.includes(q) ? 1 : 0;
+          }}
+        >
           {/* Top Search Input */}
           <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40">
             <Search className="h-4 w-4 text-slate-400 shrink-0" />
@@ -110,8 +119,8 @@ export function CommandPalette({
                 {tickets.map((ticket) => (
                   <Command.Item
                     key={ticket.id}
-                    value={ticket.id}
-                    keywords={[ticket.ticketKey, ticket.displayKey || '', ticket.title, ticket.status, ticket.priority]}
+                    value={`${ticket.displayKey || ticket.ticketKey} ${ticket.title}`}
+                    keywords={[ticket.ticketKey, ticket.displayKey || '', ticket.title, ticket.assignee?.fullName || '']}
                     onSelect={() => {
                       setIsOpen(false);
                       onSelectTicket(ticket);
@@ -157,7 +166,7 @@ export function CommandPalette({
                 {projects.map((proj) => (
                   <Command.Item
                     key={proj.id}
-                    value={proj.id}
+                    value={`${proj.key} ${proj.name}`}
                     keywords={[proj.key, proj.name]}
                     onSelect={() => {
                       setIsOpen(false);

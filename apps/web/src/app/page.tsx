@@ -21,7 +21,7 @@ export default function Home() {
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
-  const { roleTier } = usePermissions();
+  const { roleTier, user } = usePermissions();
   const canImport = roleTier >= 3;
 
   // Functional Filters & Sorting
@@ -61,6 +61,8 @@ export default function Home() {
         !q ||
         t.title.toLowerCase().includes(q) ||
         t.ticketKey.toLowerCase().includes(q) ||
+        (t.displayKey && t.displayKey.toLowerCase().includes(q)) ||
+        (t.description && t.description.replace(/<[^>]*>/g, ' ').toLowerCase().includes(q)) ||
         (t.assignee?.fullName && t.assignee.fullName.toLowerCase().includes(q)) ||
         (t.assignee?.email && t.assignee.email.toLowerCase().includes(q));
 
@@ -276,6 +278,34 @@ export default function Home() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5 overflow-x-auto pb-1 sm:pb-0">
+              {/* All Tasks / My Tasks Toggle */}
+              {user?.id && (
+                <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80">
+                  <button
+                    type="button"
+                    onClick={() => setUserFilter('ALL')}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer ${
+                      userFilter === 'ALL'
+                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    All Tasks
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setUserFilter(user.id)}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer ${
+                      userFilter === user.id
+                        ? 'bg-blue-600 text-white shadow-2xs'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    My Tasks
+                  </button>
+                </div>
+              )}
+
               {/* User / Assignee Filter */}
               <div className="flex items-center gap-1.5">
                 <span className="text-[11px] font-medium text-slate-400 flex items-center gap-1">

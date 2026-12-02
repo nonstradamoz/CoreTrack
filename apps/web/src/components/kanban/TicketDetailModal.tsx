@@ -18,15 +18,12 @@ import {
   fetchTicketApprovals,
   requestTicketApproval,
   submitApprovalDecision,
-  fetchTicketVcsLinks,
   fetchProjects,
   fetchTeams,
   searchProjectTasks,
-  syncProjectGithub,
   TicketDependency,
   TicketAttachment,
   TicketApproval,
-  TicketVcsLink,
 } from '../../lib/api';
 import { SLABadge } from '../sla/SLABadge';
 import { RichTextEditor, RichTextContent } from '../ui/RichText';
@@ -53,13 +50,9 @@ import {
   Trash2,
   CheckCircle2,
   XCircle,
-  GitPullRequest,
-  GitCommit,
-  GitFork,
   ExternalLink,
   ShieldCheck,
   Search,
-  RefreshCw,
   FileText,
 } from 'lucide-react';
 
@@ -336,25 +329,6 @@ export function TicketDetailModal({ ticket, onClose }: TicketDetailModalProps) {
     },
   });
 
-  // GitHub VCS Live Sync
-  const [syncStatusMsg, setSyncStatusMsg] = useState<string | null>(null);
-  const syncGithubMutation = useMutation({
-    mutationFn: () => {
-      const projKey = ticket!.ticketKey.split('-')[0];
-      return syncProjectGithub(projKey);
-    },
-    onSuccess: (res) => {
-      setSyncStatusMsg(`Synced ${res.syncedItemsCount} items (${res.matchedTicketsCount} matched)`);
-      queryClient.invalidateQueries({ queryKey: ['ticketVcsLinks', ticket?.ticketKey] });
-      queryClient.invalidateQueries({ queryKey: ['tickets'] });
-      setTimeout(() => setSyncStatusMsg(null), 4000);
-    },
-    onError: (err: Error) => {
-      setSyncStatusMsg(`Sync error: ${err.message}`);
-      setTimeout(() => setSyncStatusMsg(null), 4000);
-    },
-  });
-
   // Attachments Query & Mutation
   const { data: attachments = [] } = useQuery({
     queryKey: ['ticketAttachments', ticket?.ticketKey],
@@ -424,13 +398,6 @@ export function TicketDetailModal({ ticket, onClose }: TicketDetailModalProps) {
       queryClient.invalidateQueries({ queryKey: ['ticketApprovals', ticket?.ticketKey] });
       queryClient.invalidateQueries({ queryKey: ['tickets'] });
     },
-  });
-
-  // VCS / Git Links Query
-  const { data: vcsLinks = [] } = useQuery<TicketVcsLink[]>({
-    queryKey: ['ticketVcsLinks', ticket?.ticketKey],
-    queryFn: () => (ticket ? fetchTicketVcsLinks(ticket.ticketKey) : Promise.resolve([])),
-    enabled: !!ticket,
   });
 
   if (!ticket) return null;
@@ -1099,90 +1066,6 @@ export function TicketDetailModal({ ticket, onClose }: TicketDetailModalProps) {
                       </div>
                     );
                   })}
-                </div>
-              )}
-            </div>
-
-            {/* Git Development / Pull Requests / Commits */}
-            <div className="pt-4 border-t border-slate-200 dark:border-slate-800">
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                  <GitPullRequest className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                  Development & Git Links ({vcsLinks.length})
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => syncGithubMutation.mutate()}
-                  disabled={syncGithubMutation.isPending}
-                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
-                  title="Sync commits and pull requests from configured GitHub repo"
-                >
-                  <RefreshCw className={`h-3 w-3 ${syncGithubMutation.isPending ? 'animate-spin text-blue-600' : ''}`} />
-                  <span>{syncGithubMutation.isPending ? 'Syncing...' : 'Sync GitHub'}</span>
-                </button>
-              </div>
-
-              {syncStatusMsg && (
-                <div className="mb-2 p-2 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 text-blue-800 dark:text-blue-200 text-xs">
-                  {syncStatusMsg}
-                </div>
-              )}
-
-              {vcsLinks.length === 0 ? (
-                <p className="text-xs text-slate-400 italic">
-                  No linked Pull Requests or Git commits yet. Reference <span className="font-mono text-slate-500 font-semibold">{ticket.ticketKey}</span> in commits or PR branch names.
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {vcsLinks.map((link) => (
-                    <div
-                      key={link.id}
-                      className="flex items-center justify-between p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 text-xs"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        {link.linkType === 'PULL_REQUEST' ? (
-                          <GitPullRequest className="h-4 w-4 text-purple-600 shrink-0" />
-                        ) : (
-                          <GitCommit className="h-4 w-4 text-blue-600 shrink-0" />
-                        )}
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
-                              {link.title}
-                            </span>
-                            {link.status && (
-                              <span
-                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
-                                  link.status === 'MERGED'
-                                    ? 'bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300'
-                                    : link.status === 'OPEN'
-                                      ? 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300'
-                                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
-                                }`}
-                              >
-                                {link.status}
-                              </span>
-                            )}
-                          </div>
-                          {link.branchName && (
-                            <span className="text-[10px] text-slate-400 font-mono">
-                              {link.branchName}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      <a
-                        href={link.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-blue-600 hover:text-blue-800 dark:text-blue-400 p-1 flex items-center gap-1 font-semibold"
-                      >
-                        <span>View</span>
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
-                    </div>
-                  ))}
                 </div>
               )}
             </div>

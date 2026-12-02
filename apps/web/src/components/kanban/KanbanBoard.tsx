@@ -96,6 +96,8 @@ export function KanbanBoard({
       !q ||
       t.title.toLowerCase().includes(q) ||
       t.ticketKey.toLowerCase().includes(q) ||
+      (t.displayKey && t.displayKey.toLowerCase().includes(q)) ||
+      (t.description && t.description.replace(/<[^>]*>/g, ' ').toLowerCase().includes(q)) ||
       (t.assignee?.fullName && t.assignee.fullName.toLowerCase().includes(q)) ||
       (t.assignee?.email && t.assignee.email.toLowerCase().includes(q));
 
