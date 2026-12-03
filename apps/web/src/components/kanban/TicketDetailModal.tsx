@@ -6,6 +6,7 @@ import {
   Ticket,
   fetchComments,
   createComment,
+  updateComment,
   updateTicket,
   fetchAvailableUsers,
   fetchProjectAssignableUsers,
@@ -76,6 +77,8 @@ export function TicketDetailModal({ ticket, onClose }: TicketDetailModalProps) {
   const [titleDraft, setTitleDraft] = useState(ticket?.title || '');
   const [isEditingDesc, setIsEditingDesc] = useState(false);
   const [descDraft, setDescDraft] = useState(ticket?.description || '');
+  const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
+  const [editingCommentBody, setEditingCommentBody] = useState('');
 
   useEffect(() => {
     if (ticket) {
@@ -83,6 +86,8 @@ export function TicketDetailModal({ ticket, onClose }: TicketDetailModalProps) {
       setIsEditingTitle(false);
       setDescDraft(ticket.description || '');
       setIsEditingDesc(false);
+      setEditingCommentId(null);
+      setEditingCommentBody('');
       setConflictError(null);
       setDeleteError(null);
     }
@@ -156,6 +161,16 @@ export function TicketDetailModal({ ticket, onClose }: TicketDetailModalProps) {
       createComment(ticket!.ticketKey, { body, visibilityScope: scope }),
     onSuccess: () => {
       setNewComment('');
+      queryClient.invalidateQueries({ queryKey: ['comments', ticket?.ticketKey] });
+    },
+  });
+
+  const editCommentMutation = useMutation({
+    mutationFn: ({ commentId, body }: { commentId: string; body: string }) =>
+      updateComment(ticket!.ticketKey, commentId, { body }),
+    onSuccess: () => {
+      setEditingCommentId(null);
+      setEditingCommentBody('');
       queryClient.invalidateQueries({ queryKey: ['comments', ticket?.ticketKey] });
     },
   });
@@ -1181,6 +1196,12 @@ export function TicketDetailModal({ ticket, onClose }: TicketDetailModalProps) {
                 ) : (
                   comments.map((comment) => {
                     const isInternal = comment.visibilityScope === 'INTERNAL_ONLY';
+                    const isOwnComment = Boolean(user?.id && comment.authorId === user.id);
+                    const isEditingThisComment = editingCommentId === comment.id;
+                    const wasEdited = Boolean(
+                      comment.updatedAt &&
+                      new Date(comment.updatedAt).getTime() - new Date(comment.createdAt).getTime() > 2000
+                    );
                     return (
                       <div
                         key={comment.id}
@@ -1204,22 +1225,76 @@ export function TicketDetailModal({ ticket, onClose }: TicketDetailModalProps) {
                                 minute: '2-digit',
                               })}
                             </span>
+                            {wasEdited && (
+                              <span className="text-[10px] text-slate-400 italic">(edited)</span>
+                            )}
                           </div>
 
-                          {isInternal ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-300 text-[10px] font-semibold">
-                              <Lock className="h-3 w-3" /> Internal Staff Note
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-[10px]">
-                              <Globe className="h-3 w-3" /> Public Reply
-                            </span>
-                          )}
+                          <div className="flex items-center gap-1.5">
+                            {isOwnComment && !isEditingThisComment && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingCommentId(comment.id);
+                                  setEditingCommentBody(comment.body);
+                                }}
+                                title="Edit your comment"
+                                className="p-1 rounded-md text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                              >
+                                <Pencil className="h-3 w-3" />
+                              </button>
+                            )}
+                            {isInternal ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-300 text-[10px] font-semibold">
+                                <Lock className="h-3 w-3" /> Internal Staff Note
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-[10px]">
+                                <Globe className="h-3 w-3" /> Public Reply
+                              </span>
+                            )}
+                          </div>
                         </div>
 
-                        <div className="text-xs pl-7">
-                          <RichTextContent content={comment.body} />
-                        </div>
+                        {isEditingThisComment ? (
+                          <div className="pl-7 space-y-2">
+                            <RichTextEditor
+                              value={editingCommentBody}
+                              onChange={setEditingCommentBody}
+                              placeholder="Edit your comment..."
+                              minHeight="70px"
+                            />
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingCommentId(null);
+                                  setEditingCommentBody('');
+                                }}
+                                className="px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!editingCommentBody.trim() || editCommentMutation.isPending}
+                                onClick={() =>
+                                  editCommentMutation.mutate({
+                                    commentId: comment.id,
+                                    body: editingCommentBody.trim(),
+                                  })
+                                }
+                                className="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white text-xs font-semibold cursor-pointer"
+                              >
+                                {editCommentMutation.isPending ? 'Saving...' : 'Save'}
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="text-xs pl-7">
+                            <RichTextContent content={comment.body} />
+                          </div>
+                        )}
                       </div>
                     );
                   })

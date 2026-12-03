@@ -1,7 +1,7 @@
 import { FastifyPluginAsync } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { db, tickets, projects, users, eq, and, desc } from '@coretrack/db';
+import { db, tickets, projects, users, eq, and, desc, sql } from '@coretrack/db';
 import { calculateSLADueDates } from '@coretrack/shared';
 import { broadcastToProject } from '../ws.js';
 import { getCurrentUser, getUserRoleTier } from '../auth/auth.js';
@@ -96,7 +96,16 @@ export const importExportRoutes: FastifyPluginAsync = async (fastify) => {
 
       const importedKeys: string[] = [];
       let anyTaskAssigned = false;
-      let currentNum = proj.nextTicketNumber;
+
+      // Atomically reserve unique sequential ticket numbers for the entire batch
+      const [allocatedProj] = await db
+        .update(projects)
+        .set({ nextTicketNumber: sql`${projects.nextTicketNumber} + ${importList.length}` })
+        .where(eq(projects.id, proj.id))
+        .returning({ nextTicketNumber: projects.nextTicketNumber });
+
+      let currentNum =
+        (allocatedProj?.nextTicketNumber ?? importList.length + 1) - importList.length;
 
       for (const item of importList) {
         const ticketKey = `${projectKey}-${currentNum}`;
@@ -156,16 +165,13 @@ export const importExportRoutes: FastifyPluginAsync = async (fastify) => {
         });
       }
 
-      // Update project sequence number (and auto-advance NOT_STARTED -> IN_PROGRESS if any task was assigned)
-      await db
-        .update(projects)
-        .set({
-          nextTicketNumber: currentNum,
-          ...(anyTaskAssigned && proj.status === 'NOT_STARTED'
-            ? { status: 'IN_PROGRESS', updatedAt: new Date() }
-            : {}),
-        })
-        .where(eq(projects.id, proj.id));
+      // Auto-advance NOT_STARTED -> IN_PROGRESS if any task was assigned
+      if (anyTaskAssigned && proj.status === 'NOT_STARTED') {
+        await db
+          .update(projects)
+          .set({ status: 'IN_PROGRESS', updatedAt: new Date() })
+          .where(and(eq(projects.id, proj.id), eq(projects.status, 'NOT_STARTED')));
+      }
 
       return reply.status(201).send({
         success: true,

@@ -82,30 +82,11 @@ async function wouldCreateCycle(sourceId: string, targetId: string): Promise<boo
 
 function attachDisplayKeys<
   T extends { id: string; projectId: string; ticketKey: string; ticketNumber: number; createdAt: Date | string }
->(items: T[], fallbackProjectKey?: string): (T & { displayKey: string; userTicketNumber: number })[] {
-  const byProject = new Map<string, T[]>();
-  for (const item of items) {
-    const list = byProject.get(item.projectId) || [];
-    list.push(item);
-    byProject.set(item.projectId, list);
-  }
-
-  const assigned = new Map<string, { displayKey: string; userTicketNumber: number }>();
-  for (const list of byProject.values()) {
-    const sorted = [...list].sort((a, b) => {
-      const timeDiff = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-      return timeDiff !== 0 ? timeDiff : a.ticketNumber - b.ticketNumber;
-    });
-    sorted.forEach((item, idx) => {
-      const prefix = fallbackProjectKey || item.ticketKey.split('-')[0] || 'TASK';
-      const num = idx + 1;
-      assigned.set(item.id, { displayKey: `${prefix}-${num}`, userTicketNumber: num });
-    });
-  }
-
+>(items: T[], _fallbackProjectKey?: string): (T & { displayKey: string; userTicketNumber: number })[] {
   return items.map((item) => ({
     ...item,
-    ...(assigned.get(item.id) || { displayKey: item.ticketKey, userTicketNumber: item.ticketNumber }),
+    displayKey: item.ticketKey,
+    userTicketNumber: item.ticketNumber,
   }));
 }
 
@@ -376,14 +357,15 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
       const defaultUser = !user ? await db.query.users.findFirst() : null;
       const reporterId = user?.id || defaultUser?.id || '00000000-0000-0000-0000-000000000001';
 
-      // Atomic ticket number assignment
       const projectRecord = await db.query.projects.findFirst({
         where: eq(projects.id, input.projectId),
       });
 
-      const nextNum = projectRecord?.nextTicketNumber ?? 1;
-      const projectKey = projectRecord?.key ?? 'TASK';
-      const ticketKey = `${projectKey}-${nextNum}`;
+      if (!projectRecord) {
+        return reply.status(404).send({ error: 'Project not found' });
+      }
+
+      const projectKey = projectRecord.key;
 
       const callerTierInfo = user
         ? await getUserRoleTier(user.id, projectKey)
@@ -479,6 +461,16 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
 
       const isAdminOnly = callerTierInfo.tier >= 5 ? Boolean(input.adminOnly) : false;
 
+      // Atomically allocate the next unique sequential ticket number for this project
+      const [allocatedProject] = await db
+        .update(projects)
+        .set({ nextTicketNumber: sql`${projects.nextTicketNumber} + 1` })
+        .where(eq(projects.id, input.projectId))
+        .returning({ nextTicketNumber: projects.nextTicketNumber });
+
+      const nextNum = (allocatedProject?.nextTicketNumber ?? 2) - 1;
+      const ticketKey = `${projectKey}-${nextNum}`;
+
       const [newTicket] = await db
         .insert(tickets)
         .values({
@@ -526,12 +518,6 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
           },
         },
       })) || newTicket;
-
-      // Increment project nextTicketNumber
-      await db
-        .update(projects)
-        .set({ nextTicketNumber: nextNum + 1 })
-        .where(eq(projects.id, input.projectId));
 
       // Auto-advance project from NOT_STARTED → IN_PROGRESS when a task is assigned
       if (resolvedAssigneeId && projectRecord && projectRecord.status === 'NOT_STARTED') {
@@ -1014,6 +1000,7 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
           body: ticketComments.body,
           visibilityScope: ticketComments.visibilityScope,
           createdAt: ticketComments.createdAt,
+          updatedAt: ticketComments.updatedAt,
         })
         .from(ticketComments)
         .leftJoin(users, eq(ticketComments.authorId, users.id))
@@ -1078,6 +1065,85 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
       return reply.status(201).send({
         data: {
           ...newComment,
+          authorName: caller.fullName || 'System User',
+          authorEmail: caller.email || 'user@coretrack.internal',
+        },
+      });
+    }
+  );
+
+  // 6b. Edit Posted Comment on Ticket (Author-Only)
+  app.patch(
+    '/:ticketKey/comments/:commentId',
+    {
+      schema: {
+        description: 'Edit a posted comment or internal note (author only)',
+        tags: ['Tickets'],
+        params: z.object({
+          ticketKey: z.string(),
+          commentId: z.string().uuid(),
+        }),
+        body: z.object({
+          body: z.string().min(1).max(20000),
+        }),
+      },
+    },
+    async (request, reply) => {
+      const { ticketKey, commentId } = request.params;
+      const { body } = request.body;
+
+      const caller = await getCurrentUser(request);
+      if (!caller) {
+        return reply.status(401).send({ error: 'Authentication required' });
+      }
+
+      const ticket = await db.query.tickets.findFirst({
+        where: eq(tickets.ticketKey, ticketKey),
+      });
+
+      if (!ticket) {
+        return reply.status(404).send({ error: 'Ticket not found' });
+      }
+
+      const existingComment = await db.query.ticketComments.findFirst({
+        where: and(
+          eq(ticketComments.id, commentId),
+          eq(ticketComments.ticketId, ticket.id)
+        ),
+      });
+
+      if (!existingComment) {
+        return reply.status(404).send({ error: 'Comment not found' });
+      }
+
+      if (existingComment.authorId !== caller.id) {
+        return reply.status(403).send({
+          error: 'Forbidden: Only the author of this comment can edit it.',
+        });
+      }
+
+      const [updatedComment] = await db
+        .update(ticketComments)
+        .set({
+          body: body.trim(),
+          updatedAt: new Date(),
+        })
+        .where(eq(ticketComments.id, commentId))
+        .returning();
+
+      const projectKey = ticketKey.split('-')[0];
+      broadcastToProject(projectKey, {
+        type: 'COMMENT_UPDATED',
+        payload: {
+          ...updatedComment,
+          authorName: caller.fullName || 'System User',
+          authorEmail: caller.email || 'user@coretrack.internal',
+        },
+      });
+
+      return reply.send({
+        data: {
+          ...updatedComment,
           authorName: caller.fullName || 'System User',
           authorEmail: caller.email || 'user@coretrack.internal',
         },

@@ -162,6 +162,7 @@ export interface Comment {
   body: string;
   visibilityScope: 'PUBLIC' | 'INTERNAL_ONLY' | 'RESTRICTED_GROUPS';
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface Project {
@@ -477,6 +478,27 @@ export async function createComment(
   if (!res.ok) {
     const err = await res.json();
     throw new Error(err.message || 'Failed to post comment');
+  }
+  const json = await res.json();
+  return json.data;
+}
+
+export async function updateComment(
+  ticketKey: string,
+  commentId: string,
+  data: { body: string }
+): Promise<Comment> {
+  const res = await fetch(
+    `${API_URL}/api/v1/tickets/${encodeURIComponent(ticketKey)}/comments/${encodeURIComponent(commentId)}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    }
+  );
+  if (!res.ok) {
+    const err = await res.json();
+    throw new Error(err.error || err.message || 'Failed to update comment');
   }
   const json = await res.json();
   return json.data;

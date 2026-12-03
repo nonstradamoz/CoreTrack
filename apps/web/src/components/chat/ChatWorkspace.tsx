@@ -55,6 +55,7 @@ export function ChatWorkspace({ compact = false }: { compact?: boolean }) {
   const [activeThreadParent, setActiveThreadParent] = useState<ChatMessage | null>(null);
   const [threadInput, setThreadInput] = useState('');
   const [isNewDmOpen, setIsNewDmOpen] = useState(false);
+  const [newDmSearch, setNewDmSearch] = useState('');
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const [mobileView, setMobileView] = useState<'CHANNELS' | 'MESSAGES'>('CHANNELS');
 
@@ -263,6 +264,7 @@ export function ChatWorkspace({ compact = false }: { compact?: boolean }) {
     mutationFn: (targetUserId: string) => openDirectMessage(targetUserId),
     onSuccess: (channel) => {
       setIsNewDmOpen(false);
+      setNewDmSearch('');
       queryClient.invalidateQueries({ queryKey: ['chatChannels'] });
       setSelectedChannelId(channel.id);
       setMobileView('MESSAGES');
@@ -402,28 +404,70 @@ export function ChatWorkspace({ compact = false }: { compact?: boolean }) {
 
         {/* New DM Picker */}
         {isNewDmOpen && (
-          <div className="p-2 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 max-h-44 overflow-y-auto space-y-1">
+          <div className="p-2 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-1.5">
             <div className="flex items-center justify-between px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-400">
               <span>Start Direct Message</span>
-              <button onClick={() => setIsNewDmOpen(false)} className="hover:text-slate-600 cursor-pointer">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsNewDmOpen(false);
+                  setNewDmSearch('');
+                }}
+                className="hover:text-slate-600 cursor-pointer"
+              >
                 <X className="h-3 w-3" />
               </button>
             </div>
-            {availableUsers
-              .filter((u) => u.id !== currentUser?.id)
-              .map((u) => (
-                <button
-                  key={u.id}
-                  type="button"
-                  onClick={() => openDmMutation.mutate(u.id)}
-                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-left text-xs transition cursor-pointer"
-                >
-                  <div className="h-5 w-5 rounded-full bg-blue-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0">
-                    {u.fullName[0]}
-                  </div>
-                  <span className="truncate text-slate-800 dark:text-slate-200 font-medium">{u.fullName}</span>
-                </button>
-              ))}
+            <div className="relative">
+              <Search className="h-3 w-3 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                autoFocus
+                placeholder="Search users by name or email..."
+                value={newDmSearch}
+                onChange={(e) => setNewDmSearch(e.target.value)}
+                className="w-full pl-7 pr-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] text-slate-800 dark:text-slate-200 placeholder-slate-400 focus:outline-none focus:border-blue-500"
+              />
+            </div>
+            <div className="max-h-40 overflow-y-auto space-y-0.5">
+              {(() => {
+                const dmQ = newDmSearch.trim().toLowerCase();
+                const dmUsers = availableUsers.filter(
+                  (u) =>
+                    u.id !== currentUser?.id &&
+                    (!dmQ ||
+                      u.fullName.toLowerCase().includes(dmQ) ||
+                      u.email.toLowerCase().includes(dmQ))
+                );
+                if (dmUsers.length === 0) {
+                  return (
+                    <p className="px-2 py-2 text-[11px] text-slate-400 italic text-center">
+                      No matching users found.
+                    </p>
+                  );
+                }
+                return dmUsers.map((u) => (
+                  <button
+                    key={u.id}
+                    type="button"
+                    onClick={() => openDmMutation.mutate(u.id)}
+                    className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-left text-xs transition cursor-pointer"
+                  >
+                    <div className="h-5 w-5 rounded-full bg-blue-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                      {u.fullName[0]}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-slate-800 dark:text-slate-200 font-medium">
+                        {u.fullName}
+                      </div>
+                      <div className="truncate text-[10px] text-slate-400 font-mono">
+                        {u.email}
+                      </div>
+                    </div>
+                  </button>
+                ));
+              })()}
+            </div>
           </div>
         )}
 
