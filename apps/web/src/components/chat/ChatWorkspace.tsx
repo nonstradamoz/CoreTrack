@@ -309,20 +309,21 @@ export function ChatWorkspace({ compact = false }: { compact?: boolean }) {
     setMentionQuery(null);
   }
 
-  function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(e.target.files || []);
+  function addFilesToAttachments(files: File[]) {
     for (const file of files) {
       if (file.size > 2 * 1024 * 1024) {
-        alert(`${file.name} exceeds 2 MB limit.`);
+        alert(`${file.name || 'Pasted file'} exceeds 2 MB limit.`);
         continue;
       }
       const reader = new FileReader();
       reader.onload = () => {
         if (typeof reader.result === 'string') {
+          const fallbackExt = file.type?.split('/')[1] || 'bin';
+          const fileName = file.name || `pasted-${Date.now()}.${fallbackExt}`;
           setPendingAttachments((prev) => [
             ...prev,
             {
-              name: file.name,
+              name: fileName,
               url: reader.result as string,
               contentType: file.type,
               size: file.size,
@@ -332,7 +333,30 @@ export function ChatWorkspace({ compact = false }: { compact?: boolean }) {
       };
       reader.readAsDataURL(file);
     }
+  }
+
+  function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files || []);
+    addFilesToAttachments(files);
     e.target.value = '';
+  }
+
+  function handleComposerPaste(e: React.ClipboardEvent) {
+    const clipboardFiles: File[] = [];
+    if (e.clipboardData?.files && e.clipboardData.files.length > 0) {
+      clipboardFiles.push(...Array.from(e.clipboardData.files));
+    } else if (e.clipboardData?.items) {
+      for (const item of Array.from(e.clipboardData.items)) {
+        if (item.kind === 'file') {
+          const f = item.getAsFile();
+          if (f) clipboardFiles.push(f);
+        }
+      }
+    }
+    if (clipboardFiles.length > 0) {
+      e.preventDefault();
+      addFilesToAttachments(clipboardFiles);
+    }
   }
 
   // Render message text with @mentions and #TICKET-123 / CORE-12 links
@@ -840,7 +864,10 @@ export function ChatWorkspace({ compact = false }: { compact?: boolean }) {
             </div>
 
             {/* Composer */}
-            <div className="relative p-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2">
+            <div
+              onPaste={handleComposerPaste}
+              className="relative p-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2"
+            >
               {/* @mention autocomplete */}
               {mentionMatches.length > 0 && (
                 <div className="absolute bottom-full left-3 mb-1 w-64 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg p-1 z-20">

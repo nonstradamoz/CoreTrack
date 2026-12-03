@@ -422,16 +422,24 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
       );
 
       // Smart Auto-Default Deadline Policy:
-      // Each and every assigned task must have a deadline.
+      // Each and every assigned task defaults to the current day if no deadline is provided.
       let finalDueDate = input.dueDate ? new Date(input.dueDate) : undefined;
       if (!finalDueDate && resolvedAssigneeId) {
         if (input.sprintId) {
           const sprint = await db.query.sprints.findFirst({
             where: eq(sprints.id, input.sprintId),
           });
-          finalDueDate = sprint?.endDate ? new Date(sprint.endDate) : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+          if (sprint?.endDate) {
+            finalDueDate = new Date(sprint.endDate);
+          } else {
+            const todayEnd = new Date();
+            todayEnd.setHours(23, 59, 59, 999);
+            finalDueDate = todayEnd;
+          }
         } else {
-          finalDueDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+          const todayEnd = new Date();
+          todayEnd.setHours(23, 59, 59, 999);
+          finalDueDate = todayEnd;
         }
       }
 
@@ -787,9 +795,17 @@ export const ticketRoutes: FastifyPluginAsync = async (fastify) => {
           const sprint = await db.query.sprints.findFirst({
             where: eq(sprints.id, targetSprintId),
           });
-          computedDueDate = sprint?.endDate ? new Date(sprint.endDate) : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+          if (sprint?.endDate) {
+            computedDueDate = new Date(sprint.endDate);
+          } else {
+            const todayEnd = new Date();
+            todayEnd.setHours(23, 59, 59, 999);
+            computedDueDate = todayEnd;
+          }
         } else {
-          computedDueDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+          const todayEnd = new Date();
+          todayEnd.setHours(23, 59, 59, 999);
+          computedDueDate = todayEnd;
         }
       }
 

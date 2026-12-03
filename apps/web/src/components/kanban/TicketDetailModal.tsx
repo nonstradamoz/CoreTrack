@@ -229,11 +229,11 @@ export function TicketDetailModal({ ticket, onClose }: TicketDetailModalProps) {
 
   const assigneeMutation = useMutation({
     mutationFn: (newAssigneeId: string | null) => {
-      // Smart Auto-Default: if assigning a member and ticket has no deadline, set default 7 days!
+      // Smart Auto-Default: if assigning a member and ticket has no deadline, set default to today
       let autoDueDate: string | undefined = undefined;
       if (newAssigneeId && !ticket!.dueDate) {
         const d = new Date();
-        d.setDate(d.getDate() + 7);
+        d.setHours(23, 59, 59, 999);
         autoDueDate = d.toISOString();
       }
       return updateTicket(ticket!.ticketKey, {

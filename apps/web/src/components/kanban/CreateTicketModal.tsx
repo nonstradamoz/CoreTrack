@@ -27,6 +27,15 @@ interface CreateTicketModalProps {
   }) => Promise<void>;
 }
 
+function getLocalDateString(daysOffset = 0): string {
+  const d = new Date();
+  d.setDate(d.getDate() + daysOffset);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 export function CreateTicketModal({
   projectId,
   defaultTeamId,
@@ -46,7 +55,7 @@ export function CreateTicketModal({
   const [storyPoints, setStoryPoints] = useState<number | ''>(3);
   const [assigneeId, setAssigneeId] = useState('');
   const [teamId, setTeamId] = useState(defaultTeamId || '');
-  const [dueDate, setDueDate] = useState('');
+  const [dueDate, setDueDate] = useState(() => getLocalDateString(0));
   const [adminOnly, setAdminOnly] = useState(false);
   const [availableUsers, setAvailableUsers] = useState<UserPersona[]>([]);
   const [projectTeamsList, setProjectTeamsList] = useState<Team[]>([]);
@@ -57,6 +66,7 @@ export function CreateTicketModal({
   useEffect(() => {
     if (isOpen) {
       if (defaultTeamId) setTeamId(defaultTeamId);
+      setDueDate((prev) => prev || getLocalDateString(0));
 
       Promise.all([
         projectId ? fetchProjectAssignableUsers(projectId).catch(() => []) : Promise.resolve([]),
@@ -99,12 +109,7 @@ export function CreateTicketModal({
         if (!isProjAuth && roleTier < 2 && resolvedUser) {
           // Tier 1 Employee: force self-assignment
           setAssigneeId(resolvedUser.id);
-          setDueDate((prev) => {
-            if (prev) return prev;
-            const d = new Date();
-            d.setDate(d.getDate() + 7);
-            return d.toISOString().split('T')[0];
-          });
+          setDueDate((prev) => prev || getLocalDateString(0));
           setAvailableUsers(users.filter((u) => u.id === resolvedUser.id));
         } else if (!isProjAuth && roleTier === 2 && resolvedUser) {
           // Tier 2 Team Lead: scope assignable users to their own team(s) + self
@@ -125,18 +130,14 @@ export function CreateTicketModal({
 
   function handleAssigneeChange(newAssigneeId: string) {
     setAssigneeId(newAssigneeId);
-    // Smart Auto-Default: if an assignee is picked and no deadline exists, auto-populate +7 days
+    // Smart Auto-Default: if an assignee is picked and no deadline exists, auto-populate today's live date
     if (newAssigneeId && !dueDate) {
-      const d = new Date();
-      d.setDate(d.getDate() + 7);
-      setDueDate(d.toISOString().split('T')[0]);
+      setDueDate(getLocalDateString(0));
     }
   }
 
   function setDatePreset(daysFromNow: number) {
-    const d = new Date();
-    d.setDate(d.getDate() + daysFromNow);
-    setDueDate(d.toISOString().split('T')[0]);
+    setDueDate(getLocalDateString(daysFromNow));
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -349,6 +350,13 @@ export function CreateTicketModal({
                 <Sparkles className="h-3 w-3 text-blue-500" /> Quick presets:
               </span>
               <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setDatePreset(0)}
+                  className="px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-medium"
+                >
+                  Today
+                </button>
                 <button
                   type="button"
                   onClick={() => setDatePreset(1)}

@@ -125,10 +125,12 @@ export const importExportRoutes: FastifyPluginAsync = async (fastify) => {
         // Apply SLA countdowns
         const { responseDueAt, resolutionDueAt } = calculateSLADueDates(finalPriority);
 
-        // Apply Smart Deadline (default 7 days if assigned and none provided)
+        // Apply Smart Deadline (default to current day if assigned and none provided)
         let dueDate: Date | undefined = item.dueDate ? new Date(item.dueDate) : undefined;
         if (!dueDate && assigneeId) {
-          dueDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+          const todayEnd = new Date();
+          todayEnd.setHours(23, 59, 59, 999);
+          dueDate = todayEnd;
         }
 
         if (assigneeId) anyTaskAssigned = true;
