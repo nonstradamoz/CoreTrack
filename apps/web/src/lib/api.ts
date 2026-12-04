@@ -2545,6 +2545,66 @@ export async function fetchProjectOverviewReport(projectKey: string): Promise<Pr
   return json.data;
 }
 
+export interface MonthlyStatsMetrics {
+  tasksCreated: number;
+  tasksCompleted: number;
+  inProgress: number;
+  overdue: number;
+  onTimeCompletionRate: number;
+  storyPointsCompleted: number;
+  commentsCount: number;
+  standupsCount: number;
+  slaComplianceRate: number;
+}
+
+export interface MonthlyProjectStat extends MonthlyStatsMetrics {
+  projectId: string;
+  projectKey: string;
+  projectName: string;
+}
+
+export interface MonthlyUserStat extends MonthlyStatsMetrics {
+  userId: string;
+  fullName: string;
+  email: string;
+  designation: string | null;
+}
+
+export interface MonthlyTrendPoint {
+  month: string;
+  label: string;
+  tasksCreated: number;
+  tasksCompleted: number;
+  storyPointsCompleted: number;
+  activityCount: number;
+}
+
+export interface MonthlyStatsReport {
+  month: string;
+  projectKey: string;
+  visibilityScope: 'SELF' | 'TEAM' | 'ALL';
+  summary: MonthlyStatsMetrics;
+  projectStats: MonthlyProjectStat[];
+  userStats: MonthlyUserStat[];
+  trend: MonthlyTrendPoint[];
+}
+
+export async function fetchMonthlyStats(params: {
+  month?: string;
+  projectKey?: string;
+}): Promise<MonthlyStatsReport> {
+  const qs = new URLSearchParams();
+  if (params.month) qs.set('month', params.month);
+  if (params.projectKey) qs.set('projectKey', params.projectKey);
+  const res = await fetch(`${API_URL}/api/v1/reports/monthly?${qs.toString()}`);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to fetch monthly statistics');
+  }
+  const json = await res.json();
+  return json.data;
+}
+
 export interface SummaryTaskItem {
   id: string;
   ticketKey: string;

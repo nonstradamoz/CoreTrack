@@ -8,11 +8,13 @@ import {
   fetchSprintBurndown,
   fetchProjectVelocity,
   fetchProjectOverviewReport,
+  fetchMonthlyStats,
   fetchTicket,
   Sprint,
   SprintBurndownReport,
   VelocityReport,
   ProjectOverviewReport,
+  MonthlyStatsReport,
   Ticket,
 } from '../../lib/api';
 import { TicketDetailModal } from '../../components/kanban/TicketDetailModal';
@@ -35,7 +37,12 @@ import {
   X,
 } from 'lucide-react';
 
-type ReportTab = 'overview' | 'burndown' | 'velocity' | 'workload';
+type ReportTab = 'overview' | 'burndown' | 'velocity' | 'workload' | 'monthly';
+
+function getCurrentYearMonth(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
 
 export default function ReportsPage() {
   const { projects, activeProject, setSelectedProjectKey } = useProject();
@@ -48,6 +55,8 @@ export default function ReportsPage() {
   const [selectedReviewUserId, setSelectedReviewUserId] = useState<string>('');
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   const [loadingTicketKey, setLoadingTicketKey] = useState<string | null>(null);
+  const [selectedMonth, setSelectedMonth] = useState<string>(getCurrentYearMonth);
+  const [monthlyScope, setMonthlyScope] = useState<'ALL' | 'PROJECT'>('ALL');
 
   const handleOpenTaskDetails = async (ticketKey: string) => {
     setLoadingTicketKey(ticketKey);
@@ -91,6 +100,16 @@ export default function ReportsPage() {
     queryKey: ['velocity', projectKey],
     queryFn: () => fetchProjectVelocity(projectKey),
     enabled: !!projectKey,
+  });
+
+  const { data: monthlyReport, isLoading: isLoadingMonthly } = useQuery<MonthlyStatsReport>({
+    queryKey: ['monthlyStats', selectedMonth, monthlyScope === 'ALL' ? 'ALL' : projectKey],
+    queryFn: () =>
+      fetchMonthlyStats({
+        month: selectedMonth,
+        projectKey: monthlyScope === 'ALL' ? 'ALL' : projectKey,
+      }),
+    enabled: activeTab === 'monthly',
   });
 
   const burndownData = burndownReport?.dataPoints || [];
@@ -184,6 +203,39 @@ export default function ReportsPage() {
           String(w.storyPoints),
         ]),
       ];
+    } else if (activeTab === 'monthly' && monthlyReport) {
+      filename = `monthly-stats-${selectedMonth}-${monthlyScope === 'ALL' ? 'all-projects' : projectKey}.csv`;
+      rows = [
+        ['Type', 'Name', 'Key / Email', 'Created', 'Completed', 'In Progress', 'Overdue', 'On-Time %', 'Story Points', 'Comments', 'Standups', 'SLA %'],
+        ...monthlyReport.projectStats.map((p) => [
+          'Project',
+          p.projectName,
+          p.projectKey,
+          String(p.tasksCreated),
+          String(p.tasksCompleted),
+          String(p.inProgress),
+          String(p.overdue),
+          `${p.onTimeCompletionRate}%`,
+          String(p.storyPointsCompleted),
+          String(p.commentsCount),
+          String(p.standupsCount),
+          `${p.slaComplianceRate}%`,
+        ]),
+        ...monthlyReport.userStats.map((u) => [
+          'User',
+          u.fullName,
+          u.email,
+          String(u.tasksCreated),
+          String(u.tasksCompleted),
+          String(u.inProgress),
+          String(u.overdue),
+          `${u.onTimeCompletionRate}%`,
+          String(u.storyPointsCompleted),
+          String(u.commentsCount),
+          String(u.standupsCount),
+          `${u.slaComplianceRate}%`,
+        ]),
+      ];
     }
 
     if (rows.length === 0) return;
@@ -273,6 +325,7 @@ export default function ReportsPage() {
             { id: 'burndown', label: 'Sprint Burndown', icon: TrendingDown },
             { id: 'velocity', label: 'Team Velocity', icon: BarChart3 },
             { id: 'workload', label: 'Workload & SLA', icon: Users },
+            { id: 'monthly', label: 'Monthly Stats', icon: Calendar },
           ] as const
         ).map((tab) => {
           const Icon = tab.icon;
@@ -1271,6 +1324,320 @@ export default function ReportsPage() {
                                 </tr>
                               );
                             })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                </>
+              ) : null}
+            </div>
+          )}
+
+          {/* 5. MONTHLY STATISTICS TAB */}
+          {activeTab === 'monthly' && (
+            <div className="space-y-6">
+              {/* Month & Scope Controls */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs">
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex items-center gap-2">
+                    <Calendar className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      Month:
+                    </label>
+                    <input
+                      type="month"
+                      value={selectedMonth}
+                      onChange={(e) => e.target.value && setSelectedMonth(e.target.value)}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600"
+                    />
+                  </div>
+
+                  <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80">
+                    <button
+                      type="button"
+                      onClick={() => setMonthlyScope('ALL')}
+                      className={`px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
+                        monthlyScope === 'ALL'
+                          ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs'
+                          : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      All Projects
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMonthlyScope('PROJECT')}
+                      className={`px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
+                        monthlyScope === 'PROJECT'
+                          ? 'bg-blue-600 text-white shadow-2xs'
+                          : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      {projectKey || 'Current Project'}
+                    </button>
+                  </div>
+                </div>
+
+                {monthlyReport && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                    <ShieldCheck className="h-3.5 w-3.5 text-blue-500" />
+                    {monthlyReport.visibilityScope === 'ALL'
+                      ? 'Organization-wide View'
+                      : monthlyReport.visibilityScope === 'TEAM'
+                        ? 'Team-scoped User Stats'
+                        : 'Personal User Stats'}
+                  </span>
+                )}
+              </div>
+
+              {isLoadingMonthly ? (
+                <div className="p-12 text-center text-xs text-slate-400">
+                  Loading monthly statistics...
+                </div>
+              ) : monthlyReport ? (
+                <>
+                  {/* Monthly KPI Summary Cards */}
+                  <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+                    <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs">
+                      <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                        Tasks Created
+                      </div>
+                      <div className="text-2xl font-extrabold text-slate-900 dark:text-slate-100 mt-1">
+                        {monthlyReport.summary.tasksCreated}
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-0.5">
+                        {monthlyReport.summary.inProgress} active in progress
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs">
+                      <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                        Completed
+                      </div>
+                      <div className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">
+                        {monthlyReport.summary.tasksCompleted}
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-0.5">
+                        {monthlyReport.summary.onTimeCompletionRate}% on-time delivery
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs">
+                      <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                        Story Points
+                      </div>
+                      <div className="text-2xl font-extrabold text-blue-600 dark:text-blue-400 mt-1">
+                        {monthlyReport.summary.storyPointsCompleted}
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-0.5">
+                        {monthlyReport.summary.overdue} overdue in month
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs">
+                      <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                        Team Activity
+                      </div>
+                      <div className="text-2xl font-extrabold text-indigo-600 dark:text-indigo-400 mt-1">
+                        {monthlyReport.summary.commentsCount + monthlyReport.summary.standupsCount}
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-0.5">
+                        {monthlyReport.summary.commentsCount} comments · {monthlyReport.summary.standupsCount} standups
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs">
+                      <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                        SLA Compliance
+                      </div>
+                      <div className="text-2xl font-extrabold text-slate-900 dark:text-slate-100 mt-1">
+                        {monthlyReport.summary.slaComplianceRate}%
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-0.5">
+                        Resolution SLA adherence
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 6-Month Trend Chart */}
+                  {monthlyReport.trend.length > 0 && (
+                    <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-2xs space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                            6-Month Delivery &amp; Activity Trend
+                          </h3>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            Tasks created vs. completed across the last 6 months ending {selectedMonth}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-4 text-[11px] font-medium text-slate-500">
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="h-2.5 w-2.5 rounded-sm bg-blue-500" /> Created
+                          </span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> Completed
+                          </span>
+                        </div>
+                      </div>
+
+                      {(() => {
+                        const maxVal = Math.max(
+                          1,
+                          ...monthlyReport.trend.flatMap((t) => [t.tasksCreated, t.tasksCompleted])
+                        );
+                        return (
+                          <div className="grid grid-cols-6 gap-3 items-end h-44 pt-4">
+                            {monthlyReport.trend.map((pt) => {
+                              const createdH = Math.round((pt.tasksCreated / maxVal) * 100);
+                              const completedH = Math.round((pt.tasksCompleted / maxVal) * 100);
+                              const isSelected = pt.month === selectedMonth;
+                              return (
+                                <div key={pt.month} className="flex flex-col items-center gap-1.5 h-full justify-end">
+                                  <div className="flex items-end gap-1.5 h-32 w-full justify-center">
+                                    <div
+                                      title={`${pt.label}: ${pt.tasksCreated} created`}
+                                      style={{ height: `${Math.max(4, createdH)}%` }}
+                                      className="w-4 sm:w-5 rounded-t bg-blue-500/85 transition-all"
+                                    />
+                                    <div
+                                      title={`${pt.label}: ${pt.tasksCompleted} completed (${pt.storyPointsCompleted} pts)`}
+                                      style={{ height: `${Math.max(4, completedH)}%` }}
+                                      className="w-4 sm:w-5 rounded-t bg-emerald-500/90 transition-all"
+                                    />
+                                  </div>
+                                  <div className="text-center">
+                                    <div
+                                      className={`text-[11px] font-semibold ${
+                                        isSelected
+                                          ? 'text-blue-600 dark:text-blue-400'
+                                          : 'text-slate-600 dark:text-slate-400'
+                                      }`}
+                                    >
+                                      {pt.label}
+                                    </div>
+                                    <div className="text-[10px] font-mono text-slate-400">
+                                      {pt.tasksCreated}/{pt.tasksCompleted}
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  )}
+
+                  {/* Project Monthly Breakdown */}
+                  <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-2xs space-y-3">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                      Project Monthly Performance ({monthlyReport.projectStats.length})
+                    </h3>
+                    {monthlyReport.projectStats.length === 0 ? (
+                      <p className="text-xs text-slate-400 italic">No project activity for this month.</p>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead>
+                            <tr className="border-b border-slate-200 dark:border-slate-800 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                              <th className="py-2 pr-3">Project</th>
+                              <th className="py-2 px-2 text-right">Created</th>
+                              <th className="py-2 px-2 text-right">Completed</th>
+                              <th className="py-2 px-2 text-right">In Progress</th>
+                              <th className="py-2 px-2 text-right">Overdue</th>
+                              <th className="py-2 px-2 text-right">On-Time %</th>
+                              <th className="py-2 px-2 text-right">Points</th>
+                              <th className="py-2 px-2 text-right">Comments</th>
+                              <th className="py-2 px-2 text-right">Standups</th>
+                              <th className="py-2 pl-2 text-right">SLA %</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                            {monthlyReport.projectStats.map((p) => (
+                              <tr key={p.projectId} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                                <td className="py-2.5 pr-3">
+                                  <div className="font-semibold text-slate-900 dark:text-slate-100">
+                                    {p.projectName}
+                                  </div>
+                                  <div className="font-mono text-[10px] text-slate-400">{p.projectKey}</div>
+                                </td>
+                                <td className="py-2.5 px-2 text-right font-mono">{p.tasksCreated}</td>
+                                <td className="py-2.5 px-2 text-right font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                                  {p.tasksCompleted}
+                                </td>
+                                <td className="py-2.5 px-2 text-right font-mono text-blue-600 dark:text-blue-400">
+                                  {p.inProgress}
+                                </td>
+                                <td className="py-2.5 px-2 text-right font-mono text-rose-600 dark:text-rose-400">
+                                  {p.overdue}
+                                </td>
+                                <td className="py-2.5 px-2 text-right font-mono">{p.onTimeCompletionRate}%</td>
+                                <td className="py-2.5 px-2 text-right font-mono">{p.storyPointsCompleted}</td>
+                                <td className="py-2.5 px-2 text-right font-mono">{p.commentsCount}</td>
+                                <td className="py-2.5 px-2 text-right font-mono">{p.standupsCount}</td>
+                                <td className="py-2.5 pl-2 text-right font-mono font-semibold">{p.slaComplianceRate}%</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Individual User Monthly Breakdown */}
+                  <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-2xs space-y-3">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                      Individual User Activity &amp; Performance ({monthlyReport.userStats.length})
+                    </h3>
+                    {monthlyReport.userStats.length === 0 ? (
+                      <p className="text-xs text-slate-400 italic">No user activity recorded for this month.</p>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead>
+                            <tr className="border-b border-slate-200 dark:border-slate-800 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                              <th className="py-2 pr-3">User</th>
+                              <th className="py-2 px-2 text-right">Created</th>
+                              <th className="py-2 px-2 text-right">Completed</th>
+                              <th className="py-2 px-2 text-right">In Progress</th>
+                              <th className="py-2 px-2 text-right">Overdue</th>
+                              <th className="py-2 px-2 text-right">On-Time %</th>
+                              <th className="py-2 px-2 text-right">Points</th>
+                              <th className="py-2 px-2 text-right">Comments</th>
+                              <th className="py-2 px-2 text-right">Standups</th>
+                              <th className="py-2 pl-2 text-right">SLA %</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                            {monthlyReport.userStats.map((u) => (
+                              <tr key={u.userId} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                                <td className="py-2.5 pr-3">
+                                  <div className="font-semibold text-slate-900 dark:text-slate-100">
+                                    {u.fullName}
+                                  </div>
+                                  <div className="text-[10px] text-slate-400">
+                                    {u.designation ? `${u.designation} · ` : ''}{u.email}
+                                  </div>
+                                </td>
+                                <td className="py-2.5 px-2 text-right font-mono">{u.tasksCreated}</td>
+                                <td className="py-2.5 px-2 text-right font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                                  {u.tasksCompleted}
+                                </td>
+                                <td className="py-2.5 px-2 text-right font-mono text-blue-600 dark:text-blue-400">
+                                  {u.inProgress}
+                                </td>
+                                <td className="py-2.5 px-2 text-right font-mono text-rose-600 dark:text-rose-400">
+                                  {u.overdue}
+                                </td>
+                                <td className="py-2.5 px-2 text-right font-mono">{u.onTimeCompletionRate}%</td>
+                                <td className="py-2.5 px-2 text-right font-mono">{u.storyPointsCompleted}</td>
+                                <td className="py-2.5 px-2 text-right font-mono">{u.commentsCount}</td>
+                                <td className="py-2.5 px-2 text-right font-mono">{u.standupsCount}</td>
+                                <td className="py-2.5 pl-2 text-right font-mono font-semibold">{u.slaComplianceRate}%</td>
+                              </tr>
+                            ))}
                           </tbody>
                         </table>
                       </div>

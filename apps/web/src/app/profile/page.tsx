@@ -5,10 +5,12 @@ import Link from 'next/link';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   fetchMyProfile,
+  fetchMonthlyStats,
   fetchTicket,
   changeOwnPassword,
   updateMyWhatsAppSettings,
   MyProfileResponse,
+  MonthlyStatsReport,
   Ticket,
 } from '../../lib/api';
 import { TicketDetailModal } from '../../components/kanban/TicketDetailModal';
@@ -26,6 +28,8 @@ import {
   AlertCircle,
   ArrowUpRight,
   MessageSquare,
+  Calendar,
+  BarChart3,
 } from 'lucide-react';
 
 export default function ProfilePage() {
@@ -45,10 +49,20 @@ export default function ProfilePage() {
   const [waEnabled, setWaEnabled] = useState(true);
   const [waInit, setWaInit] = useState(false);
   const [waMsg, setWaMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [selectedMonth, setSelectedMonth] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  });
 
   const { data: profile, isLoading, isError } = useQuery<MyProfileResponse>({
     queryKey: ['myProfile'],
     queryFn: fetchMyProfile,
+  });
+
+  const { data: monthlyStats } = useQuery<MonthlyStatsReport>({
+    queryKey: ['myMonthlyStats', selectedMonth],
+    queryFn: () => fetchMonthlyStats({ month: selectedMonth, projectKey: 'ALL' }),
+    enabled: Boolean(profile?.user?.id),
   });
 
   React.useEffect(() => {
@@ -297,6 +311,90 @@ export default function ProfilePage() {
           </div>
         </div>
       </div>
+
+      {/* Personal Monthly Statistics Card */}
+      {(() => {
+        const myMonthly = monthlyStats?.userStats.find((u) => u.userId === user.id);
+        return (
+          <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                  <BarChart3 className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                  <span>My Monthly Performance</span>
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Your delivery, SLA, and activity metrics across all projects for {selectedMonth}.
+                </p>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-1.5">
+                  <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                  <input
+                    type="month"
+                    value={selectedMonth}
+                    onChange={(e) => e.target.value && setSelectedMonth(e.target.value)}
+                    className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600"
+                  />
+                </div>
+                <Link
+                  href="/reports"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+                >
+                  <span>Full Reports</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+            </div>
+
+            {myMonthly ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
+                  <div className="text-[10px] font-semibold uppercase text-slate-400">Created</div>
+                  <div className="text-lg font-bold text-slate-900 dark:text-slate-100 mt-0.5">
+                    {myMonthly.tasksCreated}
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
+                  <div className="text-[10px] font-semibold uppercase text-slate-400">Completed</div>
+                  <div className="text-lg font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                    {myMonthly.tasksCompleted}
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
+                  <div className="text-[10px] font-semibold uppercase text-slate-400">On-Time Rate</div>
+                  <div className="text-lg font-bold text-slate-900 dark:text-slate-100 mt-0.5">
+                    {myMonthly.onTimeCompletionRate}%
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
+                  <div className="text-[10px] font-semibold uppercase text-slate-400">Story Points</div>
+                  <div className="text-lg font-bold text-blue-600 dark:text-blue-400 mt-0.5">
+                    {myMonthly.storyPointsCompleted}
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
+                  <div className="text-[10px] font-semibold uppercase text-slate-400">Activity</div>
+                  <div className="text-lg font-bold text-indigo-600 dark:text-indigo-400 mt-0.5">
+                    {myMonthly.commentsCount + myMonthly.standupsCount}
+                  </div>
+                  <div className="text-[10px] text-slate-400">
+                    {myMonthly.commentsCount}c · {myMonthly.standupsCount}s
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
+                  <div className="text-[10px] font-semibold uppercase text-slate-400">SLA Rate</div>
+                  <div className="text-lg font-bold text-slate-900 dark:text-slate-100 mt-0.5">
+                    {myMonthly.slaComplianceRate}%
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-slate-400 italic">Loading monthly performance...</p>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Teams & Projects Row */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

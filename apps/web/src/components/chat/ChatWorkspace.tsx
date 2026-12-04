@@ -359,10 +359,29 @@ export function ChatWorkspace({ compact = false }: { compact?: boolean }) {
     }
   }
 
-  // Render message text with @mentions and #TICKET-123 / CORE-12 links
+  // Render message text with clickable URLs, @mentions, and #TICKET-123 / CORE-12 links
   function renderMessageBody(text: string) {
-    const parts = text.split(/(#[A-Z]{2,10}-\d+|@[a-zA-Z0-9._-]+)/g);
+    const parts = text.split(/(https?:\/\/[^\s<>"']+|www\.[^\s<>"']+|#[A-Z]{2,10}-\d+|@[a-zA-Z0-9._-]+)/g);
     return parts.map((part, idx) => {
+      if (/^(https?:\/\/|www\.)/i.test(part)) {
+        const trailingMatch = part.match(/[.,!?;:)]+$/);
+        const trailing = trailingMatch ? trailingMatch[0] : '';
+        const cleanUrl = trailing ? part.slice(0, -trailing.length) : part;
+        const href = /^https?:\/\//i.test(cleanUrl) ? cleanUrl : `https://${cleanUrl}`;
+        return (
+          <React.Fragment key={idx}>
+            <a
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-600 dark:text-blue-400 underline hover:text-blue-700 dark:hover:text-blue-300 break-all"
+            >
+              {cleanUrl}
+            </a>
+            {trailing}
+          </React.Fragment>
+        );
+      }
       if (/^#[A-Z]{2,10}-\d+$/.test(part)) {
         const ticketKey = part.slice(1);
         const projKey = ticketKey.split('-')[0];

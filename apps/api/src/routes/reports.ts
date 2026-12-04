@@ -1,5 +1,22 @@
 import { FastifyPluginAsync } from 'fastify';
-import { db, sprints, tickets, projects, eq, desc } from '@coretrack/db';
+import {
+  db,
+  sprints,
+  tickets,
+  projects,
+  users,
+  ticketComments,
+  dailyStandups,
+  teams,
+  teamMembers,
+  eq,
+  and,
+  gte,
+  lt,
+  isNull,
+  inArray,
+  desc,
+} from '@coretrack/db';
 import { getCurrentUser, getUserRoleTier, getUserTeamIds } from '../auth/auth.js';
 
 export const reportRoutes: FastifyPluginAsync = async (fastify) => {
@@ -341,6 +358,391 @@ export const reportRoutes: FastifyPluginAsync = async (fastify) => {
         priorityBreakdown: Array.from(priorityMap.entries()).map(([priority, count]) => ({ priority, count })),
         workloadByAssignee,
         teamBreakdown: Array.from(teamMap.values()).sort((a, b) => b.total - a.total),
+      },
+    });
+  });
+
+  // 4. Monthly Statistics (Individual Users & Projects + 6-Month Trend)
+  fastify.get('/monthly', async (request, reply) => {
+    const caller = await getCurrentUser(request);
+    if (!caller) {
+      return reply.status(401).send({ error: 'Authentication required' });
+    }
+
+    const { month: rawMonth, projectKey: rawProjectKey } = request.query as {
+      month?: string;
+      projectKey?: string;
+    };
+
+    const nowDate = new Date();
+    const defaultMonth = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, '0')}`;
+    const monthStr = rawMonth && /^\d{4}-\d{2}$/.test(rawMonth) ? rawMonth : defaultMonth;
+    const [yearNum, monthNum] = monthStr.split('-').map(Number);
+
+    const monthStart = new Date(yearNum, monthNum - 1, 1, 0, 0, 0, 0);
+    const monthEnd = new Date(yearNum, monthNum, 1, 0, 0, 0, 0);
+    const trendStart = new Date(yearNum, monthNum - 6, 1, 0, 0, 0, 0);
+
+    const normalizedProjectKey =
+      rawProjectKey && rawProjectKey.trim().toUpperCase() !== 'ALL'
+        ? rawProjectKey.trim().toUpperCase()
+        : undefined;
+
+    const callerTierInfo = await getUserRoleTier(caller.id, normalizedProjectKey);
+    const userTeamIds = await getUserTeamIds(caller.id);
+
+    // Determine which user IDs the caller is allowed to see in individual user stats
+    let visibilityScope: 'SELF' | 'TEAM' | 'ALL' = 'SELF';
+    const visibleUserIds = new Set<string>([caller.id]);
+
+    if (callerTierInfo.tier >= 3) {
+      visibilityScope = 'ALL';
+    } else if (callerTierInfo.tier === 2) {
+      visibilityScope = 'TEAM';
+      if (userTeamIds.length > 0) {
+        const [teamRows, memberRows] = await Promise.all([
+          db.select({ leadId: teams.leadId }).from(teams).where(inArray(teams.id, userTeamIds)),
+          db
+            .select({ userId: teamMembers.userId })
+            .from(teamMembers)
+            .where(inArray(teamMembers.teamId, userTeamIds)),
+        ]);
+        for (const t of teamRows) {
+          if (t.leadId) visibleUserIds.add(t.leadId);
+        }
+        for (const m of memberRows) {
+          visibleUserIds.add(m.userId);
+        }
+      }
+    }
+
+    // Load target project(s)
+    const allProjects = normalizedProjectKey
+      ? await db.query.projects.findMany({ where: eq(projects.key, normalizedProjectKey) })
+      : await db.query.projects.findMany({ orderBy: (p, { asc }) => [asc(p.name)] });
+
+    if (normalizedProjectKey && allProjects.length === 0) {
+      return reply.status(404).send({ error: 'Project not found' });
+    }
+
+    const projectIds = allProjects.map((p) => p.id);
+    if (projectIds.length === 0) {
+      return reply.send({
+        data: {
+          month: monthStr,
+          projectKey: normalizedProjectKey || 'ALL',
+          visibilityScope,
+          summary: {
+            tasksCreated: 0,
+            tasksCompleted: 0,
+            inProgress: 0,
+            overdue: 0,
+            onTimeCompletionRate: 100,
+            storyPointsCompleted: 0,
+            commentsCount: 0,
+            standupsCount: 0,
+            slaComplianceRate: 100,
+          },
+          projectStats: [],
+          userStats: [],
+          trend: [],
+        },
+      });
+    }
+
+    const [allTickets, allUsers, recentComments, recentStandups] = await Promise.all([
+      db.query.tickets.findMany({
+        where: and(inArray(tickets.projectId, projectIds), isNull(tickets.deletedAt)),
+        columns: {
+          id: true,
+          projectId: true,
+          teamId: true,
+          assigneeId: true,
+          reporterId: true,
+          status: true,
+          storyPoints: true,
+          dueDate: true,
+          slaResolutionDueAt: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      }),
+      db
+        .select({
+          id: users.id,
+          fullName: users.fullName,
+          email: users.email,
+          designation: users.designation,
+          status: users.status,
+        })
+        .from(users),
+      db
+        .select({
+          id: ticketComments.id,
+          authorId: ticketComments.authorId,
+          createdAt: ticketComments.createdAt,
+          projectId: tickets.projectId,
+        })
+        .from(ticketComments)
+        .innerJoin(tickets, eq(ticketComments.ticketId, tickets.id))
+        .where(
+          and(
+            inArray(tickets.projectId, projectIds),
+            gte(ticketComments.createdAt, trendStart),
+            lt(ticketComments.createdAt, monthEnd)
+          )
+        ),
+      db
+        .select({
+          id: dailyStandups.id,
+          userId: dailyStandups.userId,
+          projectId: dailyStandups.projectId,
+          standupDate: dailyStandups.standupDate,
+        })
+        .from(dailyStandups)
+        .where(inArray(dailyStandups.projectId, projectIds)),
+    ]);
+
+    // Filter tickets for team isolation when caller is below Tier 3
+    const projectById = new Map(allProjects.map((p) => [p.id, p]));
+    const visibleTickets =
+      callerTierInfo.tier >= 3
+        ? allTickets
+        : allTickets.filter((t) => {
+            const proj = projectById.get(t.projectId);
+            if (proj && (proj.projectManagerId === caller.id || proj.reviewerId === caller.id)) {
+              return true;
+            }
+            return !t.teamId || userTeamIds.includes(t.teamId);
+          });
+
+    const userById = new Map(allUsers.map((u) => [u.id, u]));
+    const doneStatuses = new Set(['DONE', 'RESOLVED', 'CLOSED']);
+    const inProgressStatuses = new Set(['IN_PROGRESS', 'IN_REVIEW']);
+    const nowMs = Date.now();
+    const monthStartMs = monthStart.getTime();
+    const monthEndMs = monthEnd.getTime();
+
+    interface StatsAccumulator {
+      tasksCreated: number;
+      tasksCompleted: number;
+      inProgress: number;
+      overdue: number;
+      onTimeEligible: number;
+      onTimeCompleted: number;
+      storyPointsCompleted: number;
+      commentsCount: number;
+      standupsCount: number;
+      slaTracked: number;
+      slaBreached: number;
+    }
+
+    const emptyAcc = (): StatsAccumulator => ({
+      tasksCreated: 0,
+      tasksCompleted: 0,
+      inProgress: 0,
+      overdue: 0,
+      onTimeEligible: 0,
+      onTimeCompleted: 0,
+      storyPointsCompleted: 0,
+      commentsCount: 0,
+      standupsCount: 0,
+      slaTracked: 0,
+      slaBreached: 0,
+    });
+
+    const summaryAcc = emptyAcc();
+    const projectAccMap = new Map<string, StatsAccumulator>();
+    const userAccMap = new Map<string, StatsAccumulator>();
+
+    for (const p of allProjects) {
+      projectAccMap.set(p.id, emptyAcc());
+    }
+
+    const ensureUserAcc = (uid: string) => {
+      let acc = userAccMap.get(uid);
+      if (!acc) {
+        acc = emptyAcc();
+        userAccMap.set(uid, acc);
+      }
+      return acc;
+    };
+
+    // Always ensure the caller has an entry
+    ensureUserAcc(caller.id);
+
+    for (const t of visibleTickets) {
+      const pAcc = projectAccMap.get(t.projectId);
+      const st = t.status.toUpperCase();
+      const isDone = doneStatuses.has(st);
+      const createdMs = new Date(t.createdAt).getTime();
+      const updatedMs = new Date(t.updatedAt).getTime();
+      const dueMs = t.dueDate ? new Date(t.dueDate).getTime() : null;
+      const createdInMonth = createdMs >= monthStartMs && createdMs < monthEndMs;
+      const completedInMonth = isDone && updatedMs >= monthStartMs && updatedMs < monthEndMs;
+      const isOverdue =
+        !isDone && dueMs !== null && dueMs < nowMs && dueMs >= monthStartMs && dueMs < monthEndMs;
+      const isActiveInProgress = inProgressStatuses.has(st) && (createdMs < monthEndMs);
+
+      const applyTicketToAcc = (acc: StatsAccumulator, role: 'PROJECT' | 'CREATOR' | 'ASSIGNEE') => {
+        if (createdInMonth && role !== 'ASSIGNEE') {
+          acc.tasksCreated++;
+        }
+        if (completedInMonth && role !== 'CREATOR') {
+          acc.tasksCompleted++;
+          acc.storyPointsCompleted += t.storyPoints || 0;
+          if (dueMs !== null) {
+            acc.onTimeEligible++;
+            if (updatedMs <= dueMs) {
+              acc.onTimeCompleted++;
+            }
+          }
+        }
+        if (isActiveInProgress && role !== 'CREATOR') {
+          acc.inProgress++;
+        }
+        if (isOverdue && role !== 'CREATOR') {
+          acc.overdue++;
+        }
+        if ((createdInMonth || completedInMonth) && t.slaResolutionDueAt && role !== 'CREATOR') {
+          acc.slaTracked++;
+          const slaDueMs = new Date(t.slaResolutionDueAt).getTime();
+          const checkMs = isDone ? updatedMs : nowMs;
+          if (checkMs > slaDueMs) {
+            acc.slaBreached++;
+          }
+        }
+      };
+
+      applyTicketToAcc(summaryAcc, 'PROJECT');
+      if (pAcc) applyTicketToAcc(pAcc, 'PROJECT');
+
+      if (t.reporterId) {
+        applyTicketToAcc(ensureUserAcc(t.reporterId), 'CREATOR');
+      }
+      if (t.assigneeId) {
+        applyTicketToAcc(ensureUserAcc(t.assigneeId), 'ASSIGNEE');
+      }
+    }
+
+    // Comments in selected month
+    for (const c of recentComments) {
+      const cMs = new Date(c.createdAt).getTime();
+      if (cMs >= monthStartMs && cMs < monthEndMs) {
+        summaryAcc.commentsCount++;
+        const pAcc = projectAccMap.get(c.projectId);
+        if (pAcc) pAcc.commentsCount++;
+        ensureUserAcc(c.authorId).commentsCount++;
+      }
+    }
+
+    // Standups in selected month (standupDate starts with 'YYYY-MM')
+    for (const s of recentStandups) {
+      if (s.standupDate.startsWith(monthStr)) {
+        summaryAcc.standupsCount++;
+        const pAcc = projectAccMap.get(s.projectId);
+        if (pAcc) pAcc.standupsCount++;
+        ensureUserAcc(s.userId).standupsCount++;
+      }
+    }
+
+    const finalizeRates = (acc: StatsAccumulator) => ({
+      tasksCreated: acc.tasksCreated,
+      tasksCompleted: acc.tasksCompleted,
+      inProgress: acc.inProgress,
+      overdue: acc.overdue,
+      onTimeCompletionRate:
+        acc.onTimeEligible > 0 ? Math.round((acc.onTimeCompleted / acc.onTimeEligible) * 100) : 100,
+      storyPointsCompleted: acc.storyPointsCompleted,
+      commentsCount: acc.commentsCount,
+      standupsCount: acc.standupsCount,
+      slaComplianceRate:
+        acc.slaTracked > 0 ? Math.round(((acc.slaTracked - acc.slaBreached) / acc.slaTracked) * 100) : 100,
+    });
+
+    const projectStats = allProjects
+      .map((p) => ({
+        projectId: p.id,
+        projectKey: p.key,
+        projectName: p.name,
+        ...finalizeRates(projectAccMap.get(p.id) || emptyAcc()),
+      }))
+      .sort((a, b) => b.tasksCompleted - a.tasksCompleted || b.tasksCreated - a.tasksCreated);
+
+    const userStats = Array.from(userAccMap.entries())
+      .filter(([uid]) => visibilityScope === 'ALL' || visibleUserIds.has(uid))
+      .map(([uid, acc]) => {
+        const u = userById.get(uid);
+        return {
+          userId: uid,
+          fullName: u?.fullName || 'Unknown User',
+          email: u?.email || '',
+          designation: u?.designation || null,
+          ...finalizeRates(acc),
+        };
+      })
+      .sort((a, b) => b.tasksCompleted - a.tasksCompleted || b.commentsCount - a.commentsCount);
+
+    // Build 6-month trend ending at selected month
+    const trend: Array<{
+      month: string;
+      label: string;
+      tasksCreated: number;
+      tasksCompleted: number;
+      storyPointsCompleted: number;
+      activityCount: number;
+    }> = [];
+
+    for (let i = 5; i >= 0; i--) {
+      const mStart = new Date(yearNum, monthNum - 1 - i, 1, 0, 0, 0, 0);
+      const mEnd = new Date(yearNum, monthNum - i, 1, 0, 0, 0, 0);
+      const mStr = `${mStart.getFullYear()}-${String(mStart.getMonth() + 1).padStart(2, '0')}`;
+      const mLabel = mStart.toLocaleDateString([], { month: 'short', year: '2-digit' });
+      const mStartMs = mStart.getTime();
+      const mEndMs = mEnd.getTime();
+
+      let created = 0;
+      let completed = 0;
+      let points = 0;
+      let activity = 0;
+
+      for (const t of visibleTickets) {
+        const cMs = new Date(t.createdAt).getTime();
+        const uMs = new Date(t.updatedAt).getTime();
+        if (cMs >= mStartMs && cMs < mEndMs) created++;
+        if (doneStatuses.has(t.status.toUpperCase()) && uMs >= mStartMs && uMs < mEndMs) {
+          completed++;
+          points += t.storyPoints || 0;
+        }
+      }
+
+      for (const c of recentComments) {
+        const cMs = new Date(c.createdAt).getTime();
+        if (cMs >= mStartMs && cMs < mEndMs) activity++;
+      }
+      for (const s of recentStandups) {
+        if (s.standupDate.startsWith(mStr)) activity++;
+      }
+
+      trend.push({
+        month: mStr,
+        label: mLabel,
+        tasksCreated: created,
+        tasksCompleted: completed,
+        storyPointsCompleted: points,
+        activityCount: activity,
+      });
+    }
+
+    return reply.send({
+      data: {
+        month: monthStr,
+        projectKey: normalizedProjectKey || 'ALL',
+        visibilityScope,
+        summary: finalizeRates(summaryAcc),
+        projectStats,
+        userStats,
+        trend,
       },
     });
   });
