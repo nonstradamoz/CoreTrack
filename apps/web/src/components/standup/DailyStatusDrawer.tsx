@@ -22,10 +22,18 @@ import {
   Calendar,
   Sparkles,
   RefreshCw,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 
 function getLocalDateStr(d: Date = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function shiftDateStr(dateStr: string, deltaDays: number): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(y, m - 1, d + deltaDays);
+  return getLocalDateStr(dt);
 }
 
 interface DailyStatusDrawerProps {
@@ -38,7 +46,10 @@ export function DailyStatusDrawer({ isOpen, onClose }: DailyStatusDrawerProps) {
   const { activeProject } = useProject();
 
   const [activeTab, setActiveTab] = useState<'MY_STATUS' | 'TEAM_STANDUPS'>('MY_STATUS');
+  const todayStr = getLocalDateStr();
+  const [myStandupDate, setMyStandupDate] = useState<string>(() => getLocalDateStr());
   const [selectedDate, setSelectedDate] = useState<string>(() => getLocalDateStr());
+  const isViewingToday = myStandupDate === todayStr;
   const [copiedType, setCopiedType] = useState<'MARKDOWN' | 'TEXT' | null>(null);
   const [copiedEntryId, setCopiedEntryId] = useState<string | null>(null);
   const [customNotes, setCustomNotes] = useState('');
@@ -55,13 +66,13 @@ export function DailyStatusDrawer({ isOpen, onClose }: DailyStatusDrawerProps) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  // Query today's status (real-time polling while drawer is open)
+  // Query selected date's status (real-time polling when viewing today)
   const { data: todayData, isLoading: isLoadingToday, refetch: refetchToday, isFetching: isFetchingToday } = useQuery({
-    queryKey: ['todayStandup', activeProject?.key],
-    queryFn: () => (activeProject ? fetchTodayStandup(activeProject.key) : Promise.resolve(null)),
+    queryKey: ['todayStandup', activeProject?.key, myStandupDate],
+    queryFn: () => (activeProject ? fetchTodayStandup(activeProject.key, myStandupDate) : Promise.resolve(null)),
     enabled: isOpen && !!activeProject,
     staleTime: 0,
-    refetchInterval: isOpen ? 5000 : false,
+    refetchInterval: isOpen && isViewingToday ? 5000 : false,
   });
 
   // Always refresh today's compiled tasks when opening the drawer
@@ -87,12 +98,10 @@ export function DailyStatusDrawer({ isOpen, onClose }: DailyStatusDrawerProps) {
     staleTime: 0,
   });
 
-  // Sync saved inputs if already submitted
+  // Sync saved inputs if already submitted (and reset when switching date)
   useEffect(() => {
-    if (todayData?.savedStandup) {
-      setCustomNotes(todayData.savedStandup.customNotes || '');
-    }
-  }, [todayData]);
+    setCustomNotes(todayData?.savedStandup?.customNotes || '');
+  }, [todayData, myStandupDate]);
 
   // Save Standup Mutation
   const saveMutation = useMutation({
@@ -112,7 +121,8 @@ export function DailyStatusDrawer({ isOpen, onClose }: DailyStatusDrawerProps) {
   const blockedList: StandupTaskItem[] = todayData?.autoCompiled.blocked || [];
 
   // Generate dynamic formatted summary text for 1-click copy
-  const todayFormattedDate = new Date().toLocaleDateString(undefined, {
+  const [sy, sm, sd] = myStandupDate.split('-').map(Number);
+  const todayFormattedDate = new Date(sy, sm - 1, sd).toLocaleDateString(undefined, {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
@@ -241,41 +251,84 @@ ${inProgressList.length > 0
           {/* Drawer Body */}
           <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
             {activeTab === 'MY_STATUS' ? (
-              isLoadingToday ? (
-                <div className="p-12 text-center text-xs text-slate-400">Loading today&apos;s activity...</div>
-              ) : (
-                <>
-                  {/* Status Banner */}
-                  <div className="flex items-center justify-between p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 text-xs">
-                    <div className="flex items-center gap-2">
-                      {todayData?.savedStandup ? (
-                        <>
-                          <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                          <span className="font-semibold text-slate-800 dark:text-slate-200">
-                            Submitted
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <Clock className="h-4 w-4 text-amber-600" />
-                          <span className="font-semibold text-slate-800 dark:text-slate-200">
-                            Not submitted
-                          </span>
-                        </>
-                      )}
-                    </div>
-
+              <>
+                {/* Date Navigator for Today & Previous Days */}
+                <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => refetchToday()}
-                      disabled={isFetchingToday}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer disabled:opacity-50"
-                      title="Refresh live tasks"
+                      onClick={() => setMyStandupDate((d) => shiftDateStr(d, -1))}
+                      title="Previous day"
+                      className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 cursor-pointer"
                     >
-                      <RefreshCw className={`h-3 w-3 ${isFetchingToday ? 'animate-spin' : ''}`} />
-                      <span>Live</span>
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                    </button>
+                    <input
+                      type="date"
+                      max={todayStr}
+                      value={myStandupDate}
+                      onChange={(e) => e.target.value && setMyStandupDate(e.target.value)}
+                      className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600"
+                    />
+                    <button
+                      type="button"
+                      disabled={isViewingToday}
+                      onClick={() => setMyStandupDate((d) => shiftDateStr(d, 1))}
+                      title="Next day"
+                      className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      <ChevronRight className="h-3.5 w-3.5" />
                     </button>
                   </div>
+
+                  {!isViewingToday && (
+                    <button
+                      type="button"
+                      onClick={() => setMyStandupDate(todayStr)}
+                      className="px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 text-[11px] font-semibold hover:bg-blue-100 transition cursor-pointer"
+                    >
+                      Jump to Today
+                    </button>
+                  )}
+                </div>
+
+                {isLoadingToday ? (
+                  <div className="p-12 text-center text-xs text-slate-400">
+                    Loading {isViewingToday ? "today's" : `${myStandupDate}`} activity...
+                  </div>
+                ) : (
+                  <>
+                    {/* Status Banner */}
+                    <div className="flex items-center justify-between p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 text-xs">
+                      <div className="flex items-center gap-2">
+                        {todayData?.savedStandup ? (
+                          <>
+                            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                            <span className="font-semibold text-slate-800 dark:text-slate-200">
+                              Submitted {!isViewingToday ? `(${myStandupDate})` : ''}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <Clock className="h-4 w-4 text-amber-600" />
+                            <span className="font-semibold text-slate-800 dark:text-slate-200">
+                              Not submitted {!isViewingToday ? `(${myStandupDate})` : ''}
+                            </span>
+                          </>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => refetchToday()}
+                        disabled={isFetchingToday}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer disabled:opacity-50"
+                        title="Refresh tasks"
+                      >
+                        <RefreshCw className={`h-3 w-3 ${isFetchingToday ? 'animate-spin' : ''}`} />
+                        <span>{isViewingToday ? 'Live' : 'Refresh'}</span>
+                      </button>
+                    </div>
 
                   {/* 1. SECTION: SUMMARY */}
                   <div className="rounded-xl border border-blue-200 dark:border-blue-900/80 bg-blue-50/30 dark:bg-blue-950/20 p-4 space-y-3">
@@ -456,7 +509,8 @@ ${inProgressList.length > 0
                     </div>
                   </div>
                 </>
-              )
+              )}
+              </>
             ) : (
               /* TAB 2: TEAM STANDUPS FEED */
               <div className="space-y-4">

@@ -33,11 +33,12 @@ export const standupRoutes: FastifyPluginAsync = async (fastify) => {
         querystring: z.object({
           projectKey: z.string().optional().default('CORE'),
           tzOffset: z.coerce.number().optional(),
+          date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
         }),
       },
     },
     async (request, reply) => {
-      const { projectKey, tzOffset } = request.query;
+      const { projectKey, tzOffset, date: requestedDate } = request.query;
       const normalizedKey = projectKey.toUpperCase();
 
       const currentUser = await getCurrentUser(request);
@@ -63,10 +64,92 @@ export const standupRoutes: FastifyPluginAsync = async (fastify) => {
       startOfDay.setUTCHours(0, 0, 0, 0);
       const startOfDayUtc = new Date(startOfDay.getTime() + offsetMs);
 
+      const targetDateStr = requestedDate || todayDateStr;
+      const isViewingToday = targetDateStr === todayDateStr;
+
       const userOwnershipFilter = or(
         eq(tickets.assigneeId, currentUser.id),
         and(isNull(tickets.assigneeId), eq(tickets.reporterId, currentUser.id))
       );
+
+      if (!isViewingToday) {
+        const [ty, tm, td] = targetDateStr.split('-').map(Number);
+        const targetStartUtc = new Date(Date.UTC(ty, tm - 1, td, 0, 0, 0, 0) + offsetMs);
+        const targetEndUtc = new Date(targetStartUtc.getTime() + 24 * 60 * 60 * 1000);
+
+        const [savedStandup, completedOnDayRaw] = await Promise.all([
+          db.query.dailyStandups.findFirst({
+            where: and(
+              eq(dailyStandups.userId, currentUser.id),
+              eq(dailyStandups.projectId, proj.id),
+              eq(dailyStandups.standupDate, targetDateStr)
+            ),
+          }),
+          db.query.tickets.findMany({
+            where: and(
+              eq(tickets.projectId, proj.id),
+              isNull(tickets.deletedAt),
+              userOwnershipFilter,
+              inArray(tickets.status, ['DONE', 'RESOLVED']),
+              gte(tickets.updatedAt, targetStartUtc),
+              lt(tickets.updatedAt, targetEndUtc)
+            ),
+            orderBy: desc(tickets.updatedAt),
+          }),
+        ]);
+
+        const savedCompleted = Array.isArray(savedStandup?.completedTaskIds)
+          ? (savedStandup.completedTaskIds as any[])
+          : [];
+        const savedInProgress = Array.isArray(savedStandup?.inProgressTaskIds)
+          ? (savedStandup.inProgressTaskIds as any[])
+          : [];
+
+        const mapTask = (t: (typeof completedOnDayRaw)[number]) => ({
+          key: t.ticketKey,
+          title: t.title,
+          status: t.status,
+          priority: t.priority,
+          storyPoints: t.storyPoints,
+        });
+
+        const compiledCompleted = savedStandup ? savedCompleted : completedOnDayRaw.map(mapTask);
+        const compiledInProgress = savedStandup ? savedInProgress : [];
+        const displayDateObj = new Date(Date.UTC(ty, tm - 1, td, 12, 0, 0));
+
+        return reply.send({
+          data: {
+            user: {
+              id: currentUser.id,
+              fullName: currentUser.fullName,
+              email: currentUser.email,
+            },
+            project: {
+              id: proj.id,
+              key: proj.key,
+              name: proj.name,
+            },
+            date: targetDateStr,
+            savedStandup: savedStandup || null,
+            autoCompiled: {
+              completed: compiledCompleted,
+              inProgress: compiledInProgress,
+              blocked: [],
+            },
+            generatedSummaryMarkdown:
+              savedStandup?.summaryMarkdown ||
+              `*Daily Status Update — ${displayDateObj.toLocaleDateString(undefined, {
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric',
+              })}*\n\n*Completed:*\n${
+                compiledCompleted.length > 0
+                  ? compiledCompleted.map((t: any) => `• [${t.key}] ${t.title}`).join('\n')
+                  : '• None recorded'
+              }`,
+          },
+        });
+      }
 
       // A. Query live tasks for the current user in parallel: Completed Today, In Progress, Blocked
       const [completedTodayRaw, inProgressRaw, blockedRaw, savedStandup] = await Promise.all([

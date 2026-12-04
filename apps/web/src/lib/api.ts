@@ -1515,10 +1515,11 @@ export interface TeamStandupsResponse {
   }>;
 }
 
-export async function fetchTodayStandup(projectKey: string = 'CORE'): Promise<TodayStandupResponse> {
+export async function fetchTodayStandup(projectKey: string = 'CORE', date?: string): Promise<TodayStandupResponse> {
   const tzOffset = typeof window !== 'undefined' ? new Date().getTimezoneOffset() : 0;
+  const dateParam = date ? `&date=${encodeURIComponent(date)}` : '';
   const res = await fetch(
-    `${API_URL}/api/v1/standups/today?projectKey=${encodeURIComponent(projectKey)}&tzOffset=${tzOffset}`
+    `${API_URL}/api/v1/standups/today?projectKey=${encodeURIComponent(projectKey)}&tzOffset=${tzOffset}${dateParam}`
   );
   if (!res.ok) throw new Error('Failed to fetch today standup activity');
   const json = await res.json();
