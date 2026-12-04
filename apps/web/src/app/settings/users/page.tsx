@@ -339,7 +339,7 @@ export default function UserManagementPage() {
     );
   }
 
-  if (!canAccessSettings()) {
+  if (!isAccessLoading && !canAccessSettings()) {
     return <AccessDenied module="User Directory & Management" requiredRole="Super Admin" />;
   }
 

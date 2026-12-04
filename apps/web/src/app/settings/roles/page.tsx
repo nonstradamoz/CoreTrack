@@ -57,7 +57,7 @@ const MODULE_ITEMS = [
 export default function RolesSettingsPage() {
   const queryClient = useQueryClient();
   const { activeProject } = useProject();
-  const { canAccessSettings } = useModuleAccess();
+  const { canAccessSettings, isLoading: isAccessLoading } = useModuleAccess();
   const projectKey = activeProject?.key || 'CORE';
 
   const [activeTab, setActiveTab] = useState<'ROLES' | 'MEMBERS'>('ROLES');
@@ -133,7 +133,7 @@ export default function RolesSettingsPage() {
   const assignableUsers = allUsers.filter((u) => !existingMemberUserIds.has(u.id));
   const membersWithSelectedRole = members.filter((m) => m.role.id === selectedRole?.id);
 
-  if (!canAccessSettings()) return <AccessDenied module="Roles & Settings" requiredRole="Super Admin only" />;
+  if (!isAccessLoading && !canAccessSettings()) return <AccessDenied module="Roles & Settings" requiredRole="Super Admin only" />;
 
   return (
     <div className="flex-1 flex flex-col min-w-0 space-y-6">

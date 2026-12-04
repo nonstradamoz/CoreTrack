@@ -44,7 +44,7 @@ function TablePageInner() {
   const searchParams = useSearchParams();
   const filterParam = searchParams.get('filter');
   const { activeProject } = useProject();
-  const { canAccess } = useModuleAccess();
+  const { canAccess, isLoading: isAccessLoading } = useModuleAccess();
   const { user, roleTier } = usePermissions();
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -207,7 +207,7 @@ function TablePageInner() {
     });
   };
 
-  if (!canAccess('table')) return <AccessDenied module="All Tasks Table" requiredRole="Team Lead or above" />;
+  if (!isAccessLoading && !canAccess('table')) return <AccessDenied module="All Tasks Table" requiredRole="Team Lead or above" />;
 
   return (
     <div className="flex-1 flex flex-col min-w-0">

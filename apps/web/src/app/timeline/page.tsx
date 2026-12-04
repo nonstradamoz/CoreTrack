@@ -38,7 +38,7 @@ import {
 export default function TimelinePage() {
   const queryClient = useQueryClient();
   const { projects, activeProject } = useProject();
-  const { canAccess } = useModuleAccess();
+  const { canAccess, isLoading: isAccessLoading } = useModuleAccess();
   const { isOrgAdmin, roleTier } = usePermissions();
   const { data: currentUser } = useQuery({
     queryKey: ['currentUser'],
@@ -205,7 +205,7 @@ export default function TimelinePage() {
     return conflictMap;
   }, [tickets, dependencies]);
 
-  if (!canAccess('timeline')) return <AccessDenied module="Timeline & Calendar" requiredRole="Project Viewer" />;
+  if (!isAccessLoading && !canAccess('timeline')) return <AccessDenied module="Timeline & Calendar" requiredRole="Project Viewer" />;
 
   return (
     <div className="flex-1 flex flex-col min-w-0">

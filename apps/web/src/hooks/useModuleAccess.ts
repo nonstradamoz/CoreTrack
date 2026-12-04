@@ -23,7 +23,7 @@ export function useModuleAccess() {
   const { rawPermissions, isOrgAdmin, roleTier, isLoading } = usePermissions();
 
   function canAccess(module: AppModule): boolean {
-    if (isLoading) return true;
+    if (isLoading) return false;
     if (isOrgAdmin) return true;
     if (module === 'automation') {
       return isOrgAdmin || roleTier >= 4;
@@ -41,6 +41,7 @@ export function useModuleAccess() {
    * Admin role does NOT carry this bit.
    */
   function canAccessSettings(): boolean {
+    if (isLoading) return false;
     if (isOrgAdmin) return true;
     return (rawPermissions & Permissions.SETTINGS_EDIT) === Permissions.SETTINGS_EDIT;
   }
@@ -49,6 +50,7 @@ export function useModuleAccess() {
    * Returns true for Super Admin (5), Admin (4), and Project Manager (3).
    */
   function canAccessMail(): boolean {
+    if (isLoading) return false;
     if (isOrgAdmin) return true;
     return roleTier >= 3 || (rawPermissions & Permissions.AUTOMATION_MANAGE) === Permissions.AUTOMATION_MANAGE;
   }

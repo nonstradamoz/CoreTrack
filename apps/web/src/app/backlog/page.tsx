@@ -36,7 +36,7 @@ export default function BacklogPage() {
   const queryClient = useQueryClient();
   const { activeProject } = useProject();
   const { hasPermission, isOrgAdmin, roleTier } = usePermissions();
-  const { canAccess } = useModuleAccess();
+  const { canAccess, isLoading: isAccessLoading } = useModuleAccess();
   const canManageSprints = hasPermission(Permissions.SPRINT_MANAGE);
   const canCreateTask = hasPermission(Permissions.TICKET_CREATE);
   const canImport = isOrgAdmin || roleTier >= 3;
@@ -140,7 +140,7 @@ export default function BacklogPage() {
     'LOW',
   ];
 
-  if (!canAccess('backlog')) return <AccessDenied module="Backlog" requiredRole="Team Lead or above" />;
+  if (!isAccessLoading && !canAccess('backlog')) return <AccessDenied module="Backlog" requiredRole="Team Lead or above" />;
 
   return (
     <div className="flex-1 flex flex-col min-w-0">
